@@ -1,7 +1,7 @@
 # Distributed File Transfer Protocol - Rust Implementation
 
 This repository contains a reference implementation of DFTP, written as a Rust library (in [dftp](./dftp/)).
-It also contains a CLI for interacting with DFTP, through the library, written as a Rust binary (in [dget](./dget/)), called `dget`.
+It also contains `dget`, a CLI application for interacting with DFTP, through the library, written in Rust (in [dget](./dget/)).
 
 ## Development
 
