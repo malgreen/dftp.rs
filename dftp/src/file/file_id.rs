@@ -4,13 +4,13 @@ use sha2::{Digest, Sha256};
 type FileId = [u8; 32];
 
 // TODO: error handling
-pub fn build_file_id(file_name: &str, file_content: &[u8]) -> Result<FileId, std::io::Error> {
+pub fn build_file_id(file_name: &str, file_content: &[u8]) -> FileId {
     let mut hasher = Sha256::new();
 
     hasher.update(file_name);
     hasher.update(file_content);
 
-    Ok(hasher.finalize().into())
+    hasher.finalize().into()
 }
 
 #[cfg(test)]
@@ -28,7 +28,7 @@ mod tests {
         this is my file's content. \
         there are many like it, but this one is mine.";
 
-        let file_id = build_file_id(&file_name, &file_content.as_bytes()).unwrap();
+        let file_id = build_file_id(&file_name, &file_content.as_bytes());
 
         assert_eq!(
             hex::encode(file_id),
@@ -51,7 +51,7 @@ mod tests {
         )
         .unwrap();
 
-        let file_id = build_file_id(file_name, file_content.as_slice()).unwrap();
+        let file_id = build_file_id(file_name, file_content.as_slice());
         assert_eq!(
             hex::encode(file_id),
             "1c2fdab0e18742862a5394c1632f5ce5447561ed0338dce022cc74cbfa299ddd"
