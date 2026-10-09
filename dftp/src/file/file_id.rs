@@ -16,8 +16,8 @@ pub fn build_file_id(file_name: &str, file_content: &[u8]) -> FileId {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use const_hex as hex; // TODO: maybe unnecessary. try to remove dependency.
 
+    use const_hex as hex; // TODO: maybe unnecessary. try to remove dependency.
     #[test]
     fn build_file_id_works_with_text() {
         // hex: 6d795f66696c652e747874
