@@ -1,4 +1,11 @@
+use alloc::{boxed::Box, string::String};
 
-// pub struct FileQuery {
-//     name
-// }
+pub enum FileType {
+    Any,
+}
+
+pub struct FileQueryRequest{
+    file_name_length: u8,
+    file_name: Box<[char]>,
+    file_type: FileType,
+}
