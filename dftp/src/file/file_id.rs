@@ -43,6 +43,7 @@ mod tests {
 
         // hex: 4d78d8afe26dd15d0c7122dba509698710bea9bedfecbee6e654f0a44d371387d14f1403882f6ab2c7f8f89383de8d2b4b699ec6970305c885d27cd8b6678bc1
         let file_content = hex::decode(
+            // these are just random bytes
             "4d 78 d8 af e2 6d d1 5d 0c 71 22 db a5 09 69 87\
              10 be a9 be df ec be e6 e6 54 f0 a4 4d 37 13 87\
              d1 4f 14 03 88 2f 6a b2 c7 f8 f8 93 83 de 8d 2b\
