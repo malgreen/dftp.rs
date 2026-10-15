@@ -1,5 +1,5 @@
 use alloc::{boxed::Box, string::String};
-use core::{clone, fmt::Display, mem::size_of, option::Option, result::Result};
+use core::{fmt::Display, mem::size_of, option::Option, result::Result};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd)]
 #[repr(u8)]
@@ -60,13 +60,13 @@ impl FileQueryRequest {
         buffer[0] = self.file_type as u8;
         buffer[1] = self.file_name_length;
         for (i, c) in self.file_name.chars().enumerate() {
-            buffer[i] = c as u8;
+            buffer[2+i] = c as u8;
         }
 
         None
     }
 
-    pub fn deserialize(input_buffer: &mut [u8]) -> Result<FileQueryRequest, FileQueryError> {
+    pub fn deserialize(input_buffer: &[u8]) -> Result<FileQueryRequest, FileQueryError> {
         let Some(file_type_param_byte) = input_buffer.get(0) else {
             return Err(FileQueryError {
                 kind: FileQueryErrorKind::RequestDeserializationBufferMisformed,
@@ -79,7 +79,7 @@ impl FileQueryRequest {
                 kind: FileQueryErrorKind::RequestDeserializationBufferMisformed,
             });
         };
-        let file_name_length_param  = *file_name_length_param_byte as u8;
+        let file_name_length_param = *file_name_length_param_byte as u8;
 
         let mut file_name_param = String::new();
         if file_name_length_param > 0 {
@@ -95,7 +95,7 @@ impl FileQueryRequest {
                     kind: FileQueryErrorKind::RequestDeserializationNameLengthWrong,
                 });
             }
-            
+
             for c in &input_buffer[2..end] {
                 file_name_param.push(*c as char);
             }
@@ -146,9 +146,9 @@ mod tests {
         )
         .unwrap();
 
+        assert_eq!(request.file_type, file_type_param);
         assert_eq!(request.file_name_length, 21);
         assert_eq!(request.file_name, "*MyFileNameParameter*".into());
-        assert_eq!(request.file_type, file_type_param)
     }
 
     #[test]
@@ -172,5 +172,14 @@ mod tests {
         let file_name_param = "*MyFileNameParameter*";
 
         let request = FileQueryRequest::new(file_type_param, file_name_param).unwrap();
+
+        let mut serialized = vec![0u8; request.flat_size()];
+
+        assert!(request.serialize(&mut serialized).is_none());
+        assert_eq!(serialized[0], 0);
+        assert_eq!(serialized[1], 21);
+
+        let file_name_param_bytes = file_name_param.as_bytes();
+        assert_eq!(&serialized[2..23], file_name_param_bytes);
     }
 }
