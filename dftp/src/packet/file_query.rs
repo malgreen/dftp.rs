@@ -1,11 +1,176 @@
 use alloc::{boxed::Box, string::String};
+use core::{clone, fmt::Display, mem::size_of, option::Option, result::Result};
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd)]
+#[repr(u8)]
 pub enum FileType {
     Any,
 }
 
-pub struct FileQueryRequest{
-    file_name_length: u8,
-    file_name: Box<[char]>,
+// TODO: is this necessary for safe type-casting?
+impl TryFrom<&u8> for FileType {
+    type Error = FileQueryError;
+
+    fn try_from(value: &u8) -> Result<Self, Self::Error> {
+        match value {
+            0 => Ok(FileType::Any),
+            _ => Err(FileQueryError {
+                kind: FileQueryErrorKind::RequestFileTypeUnknown,
+            }),
+        }
+    }
+}
+
+#[derive(Debug)]
+pub struct FileQueryRequest {
     file_type: FileType,
+    file_name_length: u8,
+    file_name: Box<str>,
+}
+
+impl FileQueryRequest {
+    pub fn new(
+        file_type_param: FileType,
+        file_name_param: &str,
+    ) -> Result<FileQueryRequest, FileQueryError> {
+        if file_name_param.len() > 255 {
+            return Err(FileQueryError {
+                kind: FileQueryErrorKind::RequestNameParamTooLong,
+            });
+        }
+
+        Ok(FileQueryRequest {
+            file_type: file_type_param,
+            file_name_length: file_name_param.len() as u8,
+            file_name: file_name_param.into(),
+        })
+    }
+
+    pub fn flat_size(&self) -> usize {
+        size_of::<u8>() + self.file_name.len() + size_of::<FileType>()
+    }
+
+    pub fn serialize(&self, buffer: &mut [u8]) -> Option<FileQueryError> {
+        if buffer.len() < self.flat_size() {
+            return Some(FileQueryError {
+                kind: FileQueryErrorKind::RequestSerializationBufferTooSmall,
+            });
+        };
+
+        buffer[0] = self.file_type as u8;
+        buffer[1] = self.file_name_length;
+        for (i, c) in self.file_name.chars().enumerate() {
+            buffer[i] = c as u8;
+        }
+
+        None
+    }
+
+    pub fn deserialize(input_buffer: &mut [u8]) -> Result<FileQueryRequest, FileQueryError> {
+        let Some(file_type_param_byte) = input_buffer.get(0) else {
+            return Err(FileQueryError {
+                kind: FileQueryErrorKind::RequestDeserializationBufferMisformed,
+            });
+        };
+        let file_type_param = FileType::try_from(file_type_param_byte)?;
+
+        let Some(file_name_length_param_byte) = input_buffer.get(1) else {
+            return Err(FileQueryError {
+                kind: FileQueryErrorKind::RequestDeserializationBufferMisformed,
+            });
+        };
+        let file_name_length_param  = *file_name_length_param_byte as u8;
+
+        let mut file_name_param = String::new();
+        if file_name_length_param > 0 {
+            if input_buffer.get(2).is_none() {
+                return Err(FileQueryError {
+                    kind: FileQueryErrorKind::RequestDeserializationNameLengthWrong,
+                });
+            }
+
+            let end = file_name_length_param as usize + 1;
+            if input_buffer[2..end].len() != file_name_length_param as usize {
+                return Err(FileQueryError {
+                    kind: FileQueryErrorKind::RequestDeserializationNameLengthWrong,
+                });
+            }
+            
+            for c in &input_buffer[2..end] {
+                file_name_param.push(*c as char);
+            }
+        }
+
+        Ok(FileQueryRequest {
+            file_type: file_type_param,
+            file_name_length: file_name_length_param,
+            file_name: file_name_param.into_boxed_str(),
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u8)]
+pub enum FileQueryErrorKind {
+    RequestConstruction,
+    RequestNameParamTooLong,
+    RequestFileTypeUnknown,
+    RequestSerializationBufferTooSmall,
+    RequestDeserializationBufferMisformed,
+    RequestDeserializationNameLengthWrong,
+}
+
+#[derive(Debug)]
+pub struct FileQueryError {
+    pub kind: FileQueryErrorKind,
+}
+
+impl Display for FileQueryError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "File Query Error: {:?}", self.kind) // :? means print using the Debug trait
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_file_query_request_new_ok() {
+        let file_type_param = FileType::Any;
+        let file_name_param = "*MyFileNameParameter*";
+
+        let request = FileQueryRequest::new(
+            file_type_param,
+            file_name_param, //
+        )
+        .unwrap();
+
+        assert_eq!(request.file_name_length, 21);
+        assert_eq!(request.file_name, "*MyFileNameParameter*".into());
+        assert_eq!(request.file_type, file_type_param)
+    }
+
+    #[test]
+    fn test_file_query_request_new_error_name_too_long() {
+        let file_type_param = FileType::Any;
+        let file_name_param = "*MyFileNameParameterThatIs\
+        WayWayWayWayWayWayWayWayWayWayWayWayWayWayWayWayWayWayWayWayWayWayWayWayWayWayWay\
+        WayWayWayWayWayWayWayWayWayWayWayWayWayWayWayWayWayWayWayWayWayWayWayWayWayWayWay\
+        WayWayWayWayWayWayWayWayWayWayWayWayWayWayWayWayWayWayWayWayWayWayWayWayWayWayWay\
+        TooLong*";
+        assert!(file_name_param.len() > 255);
+
+        let result = FileQueryRequest::new(file_type_param, file_name_param);
+        assert!(result.is_err());
+        assert!(result.unwrap_err().kind == FileQueryErrorKind::RequestNameParamTooLong);
+    }
+
+    #[test]
+    fn test_file_query_request_serialize_ok() {
+        let file_type_param = FileType::Any;
+        let file_name_param = "*MyFileNameParameter*";
+
+        let request = FileQueryRequest::new(file_type_param, file_name_param).unwrap();
+    }
 }
