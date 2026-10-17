@@ -1,18 +1,24 @@
 use bytemuck::{Pod, Zeroable};
 
+use crate::packet::payload::{Payload, PayloadKind};
+
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
 pub struct Header {
-    header_checksum: u8,
-    payload_code: u8,
-    payload_length: u16,
-    payload_checksum: u32,
+    pub header_checksum: u8,
+    pub payload_code: u8,
+    pub payload_length: u16, // (de)serialization can use from_be_bytes
+    pub payload_checksum: u32,
 }
 
 impl Header {
-    // for_payload()
+    pub fn for_payload(payload_kind: PayloadKind, payload: &Payload) -> Header {
+        let payload_code = payload_kind as u8;
+        let payload_length = payload.len() as u16;
+        let payload_checksum = todo!(); // TODO: CRC-32
+        let header_checksum = todo!(); // TODO: CRC-8
+    }
 }
-
 
 #[cfg(test)]
 mod tests {

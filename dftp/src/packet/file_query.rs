@@ -50,17 +50,17 @@ impl FileQueryRequest {
         size_of::<u8>() + self.file_name.len() + size_of::<FileType>()
     }
 
-    pub fn serialize(&self, buffer: &mut [u8]) -> Option<FileQueryError> {
-        if buffer.len() < self.flat_size() {
+    pub fn serialize(&self, output_buffer: &mut [u8]) -> Option<FileQueryError> {
+        if output_buffer.len() < self.flat_size() {
             return Some(FileQueryError {
                 kind: FileQueryErrorKind::RequestSerializationBufferTooSmall,
             });
         };
 
-        buffer[0] = self.file_type as u8;
-        buffer[1] = self.file_name_length;
+        output_buffer[0] = self.file_type as u8;
+        output_buffer[1] = self.file_name_length;
         for (i, c) in self.file_name.chars().enumerate() {
-            buffer[2+i] = c as u8;
+            output_buffer[2 + i] = c as u8;
         }
 
         None
@@ -81,14 +81,16 @@ impl FileQueryRequest {
         };
         let file_name_length_param = *file_name_length_param_byte as u8;
 
-        let mut file_name_param = String::new();
-        if file_name_length_param > 0 {
-            if input_buffer.get(2).is_none() {
-                return Err(FileQueryError {
-                    kind: FileQueryErrorKind::RequestDeserializationNameLengthWrong,
-                });
-            }
+        let flat_size = size_of::<u8>() + (file_name_length_param as usize) + size_of::<FileType>();
+        if input_buffer.len() < flat_size {
+            return Err(FileQueryError {
+                kind: FileQueryErrorKind::RequestDeserializationNameLengthWrong,
+            });
+        }
 
+        let mut file_name_param = String::new();
+        file_name_param.reserve(file_name_length_param as usize);
+        if file_name_length_param > 0 {
             let end = file_name_length_param as usize + 1;
             if input_buffer[2..end].len() != file_name_length_param as usize {
                 return Err(FileQueryError {
