@@ -50,7 +50,8 @@ impl FileQueryRequest {
         size_of::<u8>() + self.file_name.len() + size_of::<FileType>()
     }
 
-    pub fn serialize(&self, output_buffer: &mut [u8]) -> Option<FileQueryError> {
+    // TODO: use result instead of option
+    pub fn serialize(&self, output_buffer: &mut [u8]) -> Option<FileQueryError> { 
         if output_buffer.len() < self.flat_size() {
             return Some(FileQueryError {
                 kind: FileQueryErrorKind::RequestSerializationBufferTooSmall,
@@ -67,19 +68,23 @@ impl FileQueryRequest {
     }
 
     pub fn deserialize(input_buffer: &[u8]) -> Result<FileQueryRequest, FileQueryError> {
-        let Some(file_type_param_byte) = input_buffer.get(0) else {
+        let mut idx: usize = 0; // index of the byte (or byte range) that is currently being deserialized
+
+        let Some(file_type_param_byte) = input_buffer.get(idx) else {
             return Err(FileQueryError {
                 kind: FileQueryErrorKind::RequestDeserializationBufferMisformed,
             });
         };
         let file_type_param = FileType::try_from(file_type_param_byte)?;
+        idx += 1;
 
-        let Some(file_name_length_param_byte) = input_buffer.get(1) else {
+        let Some(file_name_length_param_byte) = input_buffer.get(idx) else {
             return Err(FileQueryError {
                 kind: FileQueryErrorKind::RequestDeserializationBufferMisformed,
             });
         };
         let file_name_length_param = *file_name_length_param_byte as u8;
+        idx += 1;
 
         let flat_size = size_of::<u8>() + (file_name_length_param as usize) + size_of::<FileType>();
         if input_buffer.len() < flat_size {
@@ -91,8 +96,8 @@ impl FileQueryRequest {
         let mut file_name_param = String::new();
         file_name_param.reserve(file_name_length_param as usize);
         if file_name_length_param > 0 {
-            let end = file_name_length_param as usize + 1;
-            if input_buffer[2..end].len() != file_name_length_param as usize {
+            let end = idx + file_name_length_param as usize;
+            if input_buffer[idx..end].len() != file_name_length_param as usize {
                 return Err(FileQueryError {
                     kind: FileQueryErrorKind::RequestDeserializationNameLengthWrong,
                 });
@@ -102,6 +107,7 @@ impl FileQueryRequest {
                 file_name_param.push(*c as char);
             }
         }
+        // idx += file_name_param.len();
 
         Ok(FileQueryRequest {
             file_type: file_type_param,
@@ -136,6 +142,7 @@ impl Display for FileQueryError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use alloc::vec::Vec;
 
     #[test]
     fn test_file_query_request_new_ok() {
@@ -154,7 +161,7 @@ mod tests {
     }
 
     #[test]
-    fn test_file_query_request_new_error_name_too_long() {
+    fn test_file_query_request_new_err_name_too_long() {
         let file_type_param = FileType::Any;
         let file_name_param = "*MyFileNameParameterThatIs\
         WayWayWayWayWayWayWayWayWayWayWayWayWayWayWayWayWayWayWayWayWayWayWayWayWayWayWay\
@@ -183,5 +190,24 @@ mod tests {
 
         let file_name_param_bytes = file_name_param.as_bytes();
         assert_eq!(&serialized[2..23], file_name_param_bytes);
+    }
+
+    #[test]
+    fn test_file_query_request_deserialize_ok() {
+        let file_type_param = FileType::Any;
+        let file_name_param = "*MyFileNameParameter*";
+
+        let mut serialized_request: Vec<u8> = vec![];
+        serialized_request.push(file_type_param as u8);
+        serialized_request.push(file_name_param.len() as u8);
+
+        for c in file_name_param.chars() {
+            serialized_request.push(c as u8);
+        }
+        let request = FileQueryRequest::deserialize(&serialized_request).unwrap();
+        
+        assert_eq!(request.file_type, file_type_param);
+        assert_eq!(request.file_name_length, file_name_param.len() as u8);
+        assert_eq!(request.file_name, file_name_param.into());
     }
 }
