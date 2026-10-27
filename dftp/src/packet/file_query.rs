@@ -50,10 +50,9 @@ impl FileQueryRequest {
         size_of::<u8>() + self.file_name.len() + size_of::<FileType>()
     }
 
-    // TODO: use result instead of option
-    pub fn serialize(&self, output_buffer: &mut [u8]) -> Option<FileQueryError> { 
+    pub fn serialize(&self, output_buffer: &mut [u8]) -> Result<(), FileQueryError> {
         if output_buffer.len() < self.flat_size() {
-            return Some(FileQueryError {
+            return Err(FileQueryError {
                 kind: FileQueryErrorKind::RequestSerializationBufferTooSmall,
             });
         };
@@ -64,7 +63,7 @@ impl FileQueryRequest {
             output_buffer[2 + i] = c as u8;
         }
 
-        None
+        Ok(())
     }
 
     pub fn deserialize(input_buffer: &[u8]) -> Result<FileQueryRequest, FileQueryError> {
@@ -72,7 +71,7 @@ impl FileQueryRequest {
 
         let Some(file_type_param_byte) = input_buffer.get(idx) else {
             return Err(FileQueryError {
-                kind: FileQueryErrorKind::RequestDeserializationBufferMisformed,
+                kind: FileQueryErrorKind::RequestDeserializationFileTypeMisformed,
             });
         };
         let file_type_param = FileType::try_from(file_type_param_byte)?;
@@ -80,16 +79,16 @@ impl FileQueryRequest {
 
         let Some(file_name_length_param_byte) = input_buffer.get(idx) else {
             return Err(FileQueryError {
-                kind: FileQueryErrorKind::RequestDeserializationBufferMisformed,
+                kind: FileQueryErrorKind::RequestDeserializationFileNameLengthMisformed,
             });
         };
         let file_name_length_param = *file_name_length_param_byte as u8;
         idx += 1;
 
         let flat_size = size_of::<u8>() + (file_name_length_param as usize) + size_of::<FileType>();
-        if input_buffer.len() < flat_size {
+        if input_buffer.len() != flat_size {
             return Err(FileQueryError {
-                kind: FileQueryErrorKind::RequestDeserializationNameLengthWrong,
+                kind: FileQueryErrorKind::RequestDeserializationFileNameLengthWrong,
             });
         }
 
@@ -98,8 +97,9 @@ impl FileQueryRequest {
         if file_name_length_param > 0 {
             let end = idx + file_name_length_param as usize;
             if input_buffer[idx..end].len() != file_name_length_param as usize {
+                // TODO: this is redundant because end is constructed from idx and length param
                 return Err(FileQueryError {
-                    kind: FileQueryErrorKind::RequestDeserializationNameLengthWrong,
+                    kind: FileQueryErrorKind::RequestDeserializationFileNameLengthWrong,
                 });
             }
 
@@ -124,8 +124,11 @@ pub enum FileQueryErrorKind {
     RequestNameParamTooLong,
     RequestFileTypeUnknown,
     RequestSerializationBufferTooSmall,
+    RequestDeserializationBufferTooSmall,
     RequestDeserializationBufferMisformed,
-    RequestDeserializationNameLengthWrong,
+    RequestDeserializationFileTypeMisformed,
+    RequestDeserializationFileNameLengthMisformed,
+    RequestDeserializationFileNameLengthWrong,
 }
 
 #[derive(Debug)]
@@ -184,12 +187,28 @@ mod tests {
 
         let mut serialized = vec![0u8; request.flat_size()];
 
-        assert!(request.serialize(&mut serialized).is_none());
+        assert!(request.serialize(&mut serialized).is_ok());
         assert_eq!(serialized[0], 0);
         assert_eq!(serialized[1], 21);
 
         let file_name_param_bytes = file_name_param.as_bytes();
         assert_eq!(&serialized[2..23], file_name_param_bytes);
+    }
+
+    #[test]
+    fn test_file_query_request_serialize_err_buffer_too_small() {
+        let file_type_param = FileType::Any;
+        let file_name_param = "*MyFileNameParameter*";
+
+        let request = FileQueryRequest::new(file_type_param, file_name_param).unwrap();
+
+        let mut serialized = vec![0u8; 1];
+        let result = request.serialize(&mut serialized);
+
+        assert_eq!(
+            result.unwrap_err().kind,
+            FileQueryErrorKind::RequestSerializationBufferTooSmall
+        );
     }
 
     #[test]
@@ -205,9 +224,68 @@ mod tests {
             serialized_request.push(c as u8);
         }
         let request = FileQueryRequest::deserialize(&serialized_request).unwrap();
-        
+
         assert_eq!(request.file_type, file_type_param);
         assert_eq!(request.file_name_length, file_name_param.len() as u8);
         assert_eq!(request.file_name, file_name_param.into());
+    }
+
+    #[test]
+    fn test_file_query_request_deserialize_err_file_type_misformed() {
+        let serialized_request: Vec<u8> = vec![];
+        let result = FileQueryRequest::deserialize(&serialized_request);
+
+        assert_eq!(
+            result.unwrap_err().kind,
+            FileQueryErrorKind::RequestDeserializationFileTypeMisformed
+        );
+    }
+
+    #[test]
+    fn test_file_query_request_deserialize_err_file_type_unknown() {
+        let mut serialized_request: Vec<u8> = vec![];
+        serialized_request.push(255);
+
+        let result = FileQueryRequest::deserialize(&serialized_request);
+
+        assert_eq!(
+            result.unwrap_err().kind,
+            FileQueryErrorKind::RequestFileTypeUnknown
+        );
+    }
+
+    #[test]
+    fn test_file_query_request_deserialize_err_file_name_length_misformed() {
+        let file_type_param = FileType::Any;
+
+        let mut serialized_request: Vec<u8> = vec![];
+        serialized_request.push(file_type_param as u8);
+
+        let result = FileQueryRequest::deserialize(&serialized_request);
+
+        assert_eq!(
+            result.unwrap_err().kind,
+            FileQueryErrorKind::RequestDeserializationFileNameLengthMisformed
+        );
+    }
+
+    #[test]
+    fn test_file_query_request_deserialize_err_file_name_length_wrong() {
+        let file_type_param = FileType::Any;
+        let file_name_param = "*MyFileNameParameter*";
+
+        let mut serialized_request: Vec<u8> = vec![];
+        serialized_request.push(file_type_param as u8);
+        serialized_request.push(1); // length of file name should be here
+
+        for c in file_name_param.chars() {
+            serialized_request.push(c as u8);
+        }
+        let result = FileQueryRequest::deserialize(&serialized_request);
+
+        assert_eq!(
+            result.unwrap_err().kind,
+            FileQueryErrorKind::RequestDeserializationFileNameLengthWrong
+        );
     }
 }
