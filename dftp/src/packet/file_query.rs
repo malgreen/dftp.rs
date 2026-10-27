@@ -288,4 +288,20 @@ mod tests {
             FileQueryErrorKind::RequestDeserializationFileNameLengthWrong
         );
     }
+
+    #[test]
+    fn test_file_query_request_serialize_and_deserialize_ok() {
+        // 1. create a file query request
+        let file_type = FileType::Any;
+        let file_name = String::from("AnotherFileNameParameter*");
+        let request = FileQueryRequest::new(file_type, &file_name).unwrap();
+
+        let mut serialized_request: Vec<u8> = vec![0u8; request.flat_size()];
+        request.serialize(&mut serialized_request).unwrap();
+
+        let deserialized_request = FileQueryRequest::deserialize(&serialized_request).unwrap();
+        assert_eq!(deserialized_request.file_type, file_type);
+        assert_eq!(deserialized_request.file_name_length, file_name.len() as u8);
+        assert_eq!(deserialized_request.file_name, file_name.into_boxed_str());
+    }
 }
