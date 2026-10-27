@@ -1,7 +1,7 @@
 use sha2::{Digest, Sha256};
 
 /// Files are identified by a 32-byte hash of the file name and content
-type FileId = [u8; 32];
+pub type FileId = [u8; 32];
 
 // TODO: error handling
 pub fn build_file_id(file_name: &str, file_content: &[u8]) -> FileId {

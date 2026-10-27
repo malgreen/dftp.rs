@@ -1,25 +1,7 @@
 use alloc::{boxed::Box, string::String};
-use core::{fmt::Display, mem::size_of, option::Option, result::Result};
+use core::{fmt::Display, mem::size_of, result::Result};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd)]
-#[repr(u8)]
-pub enum FileType {
-    Any,
-}
-
-// TODO: is this necessary for safe type-casting?
-impl TryFrom<&u8> for FileType {
-    type Error = FileQueryError;
-
-    fn try_from(value: &u8) -> Result<Self, Self::Error> {
-        match value {
-            0 => Ok(FileType::Any),
-            _ => Err(FileQueryError {
-                kind: FileQueryErrorKind::RequestFileTypeUnknown,
-            }),
-        }
-    }
-}
+use crate::file::{file_id::FileId, file_type::FileType};
 
 #[derive(Debug)]
 pub struct FileQueryRequest {
@@ -74,7 +56,11 @@ impl FileQueryRequest {
                 kind: FileQueryErrorKind::RequestDeserializationFileTypeMisformed,
             });
         };
-        let file_type_param = FileType::try_from(file_type_param_byte)?;
+        let Ok(file_type_param) = FileType::try_from(file_type_param_byte) else {
+            return Err(FileQueryError {
+                kind: FileQueryErrorKind::RequestFileTypeUnknown,
+            });
+        };
         idx += 1;
 
         let Some(file_name_length_param_byte) = input_buffer.get(idx) else {
@@ -115,6 +101,23 @@ impl FileQueryRequest {
             file_name: file_name_param.into_boxed_str(),
         })
     }
+}
+
+#[derive(Debug)]
+pub struct FileQueryResult {
+    file_id: FileId,
+    file_type: FileType,
+    file_size: u64,
+    file_name_length: u8,
+    file_name: Box<str>,
+}
+
+pub type QueryId = [u8; 32];
+
+pub struct FileQueryResponse {
+    query_id: QueryId,
+    query_results_length: u8,
+    query_results: Box<[FileQueryResult]>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
