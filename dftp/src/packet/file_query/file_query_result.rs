@@ -198,7 +198,19 @@ mod tests {
 
     #[test]
     fn test_file_query_result_new_err_file_name_too_long() {
-        todo!()
+        let file_name = "MyFileNameIsToooooooooooooooo\
+        oooooooooooooooooooooooooooooooooooooooooooooooooooo\
+        oooooooooooooooooooooooooooooooooooooooooooooooooooo\
+        oooooooooooooooooooooooooooooooooooooooooooooooooooo\
+        oooooooooooooooooooooooooooooooooooooooooooooooooooo\
+        oooooooooooooooooooooooooooooooooooooooooooooooooooo\
+        Long.txt";
+        assert!(file_name.len() > u8::MAX as usize);
+
+        let file_data = "My file's data is this text.";
+        let file_type = FileType::Any;
+        let result = FileQueryResult::new(file_name, &file_data.as_bytes(), file_type).unwrap_err();
+        assert_eq!(result.kind, FileQueryErrorKind::ResultFileNameTooLong);
     }
 
     // #[test]
@@ -206,12 +218,47 @@ mod tests {
 
     #[test]
     fn test_file_query_result_flat_size_ok() {
-        todo!()
+        let file_name = "MyFileName.txt";
+        let file_data = "My file's data is this text.";
+        let file_type = FileType::Any;
+        let result = FileQueryResult::new(file_name, &file_data.as_bytes(), file_type).unwrap();
+
+        assert_eq!(
+            result.flat_size(),
+            size_of::<FileId>()
+                + size_of::<FileType>()
+                + size_of::<u64>()
+                + size_of::<u8>()
+                + file_name.len()
+        )
     }
 
     #[test]
     fn test_file_query_result_serialize_ok() {
-        todo!()
+        let file_type = FileType::Any;
+        let file_name = "MyFileName.txt";
+        let file_data = "My file's data is this text.";
+        let result = FileQueryResult::new(file_name, &file_data.as_bytes(), file_type).unwrap();
+        
+        let mut buffer = vec![0u8; result.flat_size()];
+        assert!(result.serialize(&mut buffer).is_ok());
+        let mut idx = 0;
+        
+        assert_eq!(buffer[idx..size_of::<FileId>()], build_file_id(file_name, file_data.as_bytes()));
+        idx += size_of::<FileId>();
+
+        assert_eq!(buffer[idx], file_type as u8);
+        idx += size_of::<FileType>();
+
+        let file_size_u64 = file_data.len() as u64;
+        assert_eq!(buffer[idx..idx + size_of::<u64>()], file_size_u64.to_le_bytes());
+        idx += size_of::<u64>();
+
+        assert_eq!(buffer[idx], file_name.len() as u8);
+        idx += size_of::<u8>();
+
+        assert_eq!(String::from_utf8_lossy(&buffer[idx..idx + file_name.len()]), file_name);
+        // idx += file_name.len();
     }
 
     #[test]
