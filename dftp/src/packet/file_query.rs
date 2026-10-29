@@ -15,18 +15,20 @@ pub type QueryId = [u8; 32];
 #[repr(u8)]
 pub enum FileQueryErrorKind {
     RequestConstruction,
-    RequestNameParamTooLong,
     RequestFileTypeUnknown,
+    RequestFileNameParamTooLong,
     SerializationBufferTooSmall,
     RequestDeserializationBufferTooSmall,
     RequestDeserializationBufferMisformed,
     RequestDeserializationFileTypeMisformed,
     RequestDeserializationFileNameLengthMisformed,
     RequestDeserializationFileNameLengthWrong,
+    RequestDeserializationFileNameInvalidUtf8,
     ResultFileNameTooLong,
     ResultFileSizeTooBig,
     ResultFileTypeUnknown,
     ResultDeserializationBufferMisformed,
+    ResultDeserializationFileNameInvalidUtf8,
 }
 
 #[derive(Debug)]

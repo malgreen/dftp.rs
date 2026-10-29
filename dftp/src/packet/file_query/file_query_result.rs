@@ -156,7 +156,7 @@ impl FileQueryResult {
                 kind: FileQueryErrorKind::ResultDeserializationBufferMisformed,
             });
         };
-        let Ok(file_name) = str::from_utf8(file_name_bytes) else {
+        let Ok(file_name_str_ref) = str::from_utf8(file_name_bytes) else {
             return Err(FileQueryError {
                 // TODO: replace with better error
                 kind: FileQueryErrorKind::ResultDeserializationBufferMisformed,
@@ -168,7 +168,7 @@ impl FileQueryResult {
             file_type: file_type,
             file_size: file_size,
             file_name_length: *file_name_length,
-            file_name: String::from(file_name).into_boxed_str(),
+            file_name: String::from(file_name_str_ref).into_boxed_str(),
         })
     }
 }
@@ -239,25 +239,34 @@ mod tests {
         let file_name = "MyFileName.txt";
         let file_data = "My file's data is this text.";
         let result = FileQueryResult::new(file_name, &file_data.as_bytes(), file_type).unwrap();
-        
+
         let mut buffer = vec![0u8; result.flat_size()];
         assert!(result.serialize(&mut buffer).is_ok());
         let mut idx = 0;
-        
-        assert_eq!(buffer[idx..size_of::<FileId>()], build_file_id(file_name, file_data.as_bytes()));
+
+        assert_eq!(
+            buffer[idx..size_of::<FileId>()],
+            build_file_id(file_name, file_data.as_bytes())
+        );
         idx += size_of::<FileId>();
 
         assert_eq!(buffer[idx], file_type as u8);
         idx += size_of::<FileType>();
 
         let file_size_u64 = file_data.len() as u64;
-        assert_eq!(buffer[idx..idx + size_of::<u64>()], file_size_u64.to_le_bytes());
+        assert_eq!(
+            buffer[idx..idx + size_of::<u64>()],
+            file_size_u64.to_le_bytes()
+        );
         idx += size_of::<u64>();
 
         assert_eq!(buffer[idx], file_name.len() as u8);
         idx += size_of::<u8>();
 
-        assert_eq!(String::from_utf8_lossy(&buffer[idx..idx + file_name.len()]), file_name);
+        assert_eq!(
+            str::from_utf8(&buffer[idx..idx + file_name.len()]).unwrap(),
+            file_name
+        );
         // idx += file_name.len();
     }
 

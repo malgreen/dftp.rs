@@ -21,7 +21,7 @@ impl FileQueryRequest {
     ) -> Result<FileQueryRequest, FileQueryError> {
         if file_name_param.len() > u8::MAX as usize {
             return Err(FileQueryError {
-                kind: FileQueryErrorKind::RequestNameParamTooLong,
+                kind: FileQueryErrorKind::RequestFileNameParamTooLong,
             });
         }
 
@@ -42,18 +42,27 @@ impl FileQueryRequest {
                 kind: FileQueryErrorKind::SerializationBufferTooSmall,
             });
         };
+        let mut idx = 0;
 
-        output_buffer[0] = self.file_type as u8;
-        output_buffer[1] = self.file_name_length;
-        for (i, c) in self.file_name.chars().enumerate() {
-            output_buffer[2 + i] = c as u8;
+        output_buffer[idx] = self.file_type as u8;
+        idx += 1;
+
+        output_buffer[idx] = self.file_name_length;
+        idx += 1;
+
+        // note that the str.chars() goes through each byte, not "letter" characters.
+        // this is because Rust strings are UTF-8 encoded.
+        // see Rust docs for details.
+        for char in self.file_name.chars() {
+            output_buffer[idx] = char as u8;
+            idx += 1;
         }
 
         Ok(())
     }
 
     pub fn deserialize(input_buffer: &[u8]) -> Result<FileQueryRequest, FileQueryError> {
-        let mut idx: usize = 0; // index of the byte (or byte range) that is currently being deserialized
+        let mut idx = 0;
 
         let Some(file_type_param_byte) = input_buffer.get(idx) else {
             return Err(FileQueryError {
@@ -82,27 +91,19 @@ impl FileQueryRequest {
             });
         }
 
-        let mut file_name_param = String::new();
-        file_name_param.reserve(file_name_length_param as usize);
-        if file_name_length_param > 0 {
-            let end = idx + file_name_length_param as usize;
-            if input_buffer[idx..end].len() != file_name_length_param as usize {
-                // TODO: this is redundant because end is constructed from idx and length param
-                return Err(FileQueryError {
-                    kind: FileQueryErrorKind::RequestDeserializationFileNameLengthWrong,
-                });
-            }
-
-            for c in &input_buffer[2..end] {
-                file_name_param.push(*c as char);
-            }
-        }
-        // idx += file_name_param.len();
+        let Ok(file_name_param_str_ref) =
+            str::from_utf8(&input_buffer[idx..idx + file_name_length_param as usize])
+        else {
+            return Err(FileQueryError {
+                kind: FileQueryErrorKind::RequestDeserializationFileNameInvalidUtf8,
+            });
+        };
+        // idx += file_name_param_str_ref.len();
 
         Ok(FileQueryRequest {
             file_type: file_type_param,
             file_name_length: file_name_length_param,
-            file_name: file_name_param.into_boxed_str(),
+            file_name: String::from(file_name_param_str_ref).into_boxed_str(), // TODO: is there a nicer way to Box a str?
         })
     }
 }
@@ -140,7 +141,7 @@ mod tests {
 
         let result = FileQueryRequest::new(file_type_param, file_name_param);
         assert!(result.is_err());
-        assert!(result.unwrap_err().kind == FileQueryErrorKind::RequestNameParamTooLong);
+        assert!(result.unwrap_err().kind == FileQueryErrorKind::RequestFileNameParamTooLong);
     }
 
     #[test]
