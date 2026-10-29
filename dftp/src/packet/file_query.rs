@@ -1,6 +1,10 @@
 use core::fmt::Display;
 
 mod file_query_request;
+use sha2::{Digest, Sha256};
+
+use crate::file::file_type::FileType;
+
 pub use self::file_query_request::FileQueryRequest;
 
 mod file_query_result;
@@ -10,6 +14,15 @@ mod file_query_response;
 pub use self::file_query_response::FileQueryResponse;
 
 pub type QueryId = [u8; 32];
+pub fn build_query_id(timestamp: u64, file_name_parameter: &str, file_type_parameter: FileType) -> QueryId {
+    let mut hasher = Sha256::new();
+
+    hasher.update(timestamp.to_le_bytes());
+    hasher.update(file_name_parameter);
+    hasher.update([file_type_parameter as u8; 1]);
+
+    hasher.finalize().into()
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
@@ -20,6 +33,7 @@ pub enum FileQueryErrorKind {
     SerializationBufferTooSmall,
     RequestDeserializationBufferTooSmall,
     RequestDeserializationBufferMisformed,
+    RequestDeserializationQueryIdMisformed,
     RequestDeserializationFileTypeMisformed,
     RequestDeserializationFileNameLengthMisformed,
     RequestDeserializationFileNameLengthWrong,

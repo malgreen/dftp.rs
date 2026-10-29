@@ -2,13 +2,14 @@ use alloc::{boxed::Box, string::String};
 
 use crate::{
     file::file_type::FileType,
-    packet::file_query::{FileQueryError, FileQueryErrorKind},
+    packet::file_query::{FileQueryError, FileQueryErrorKind, QueryId, build_query_id},
 };
 
 // mod crate::file_query;
 
 #[derive(Debug)]
 pub struct FileQueryRequest {
+    pub query_id: QueryId,
     pub file_type: FileType,
     pub file_name_length: u8,
     pub file_name: Box<str>,
@@ -16,6 +17,7 @@ pub struct FileQueryRequest {
 
 impl FileQueryRequest {
     pub fn new(
+        timestamp: u64,
         file_type_param: FileType,
         file_name_param: &str,
     ) -> Result<FileQueryRequest, FileQueryError> {
@@ -26,6 +28,7 @@ impl FileQueryRequest {
         }
 
         Ok(FileQueryRequest {
+            query_id: build_query_id(timestamp, file_name_param, file_type_param),
             file_type: file_type_param,
             file_name_length: file_name_param.len() as u8,
             file_name: file_name_param.into(),
@@ -33,7 +36,7 @@ impl FileQueryRequest {
     }
 
     pub fn flat_size(&self) -> usize {
-        size_of::<u8>() + self.file_name.len() + size_of::<FileType>()
+        size_of::<QueryId>() + size_of::<u8>() + self.file_name.len() + size_of::<FileType>()
     }
 
     pub fn serialize(&self, output_buffer: &mut [u8]) -> Result<(), FileQueryError> {
@@ -43,6 +46,11 @@ impl FileQueryRequest {
             });
         };
         let mut idx = 0;
+
+        for byte in self.query_id {
+            output_buffer[idx] = byte;
+            idx += 1;
+        }
 
         output_buffer[idx] = self.file_type as u8;
         idx += 1;
@@ -64,6 +72,17 @@ impl FileQueryRequest {
     pub fn deserialize(input_buffer: &[u8]) -> Result<FileQueryRequest, FileQueryError> {
         let mut idx = 0;
 
+        let Some(query_id_bytes) = input_buffer.get(idx..idx + size_of::<QueryId>()) else {
+            return Err(FileQueryError {
+                kind: FileQueryErrorKind::RequestDeserializationQueryIdMisformed,
+            });
+        };
+        let mut query_id: QueryId = [0u8; 32];
+        for i in 0..query_id_bytes.len() {
+            query_id[i] = query_id_bytes[i];
+        }
+        idx += size_of::<QueryId>();
+
         let Some(file_type_param_byte) = input_buffer.get(idx) else {
             return Err(FileQueryError {
                 kind: FileQueryErrorKind::RequestDeserializationFileTypeMisformed,
@@ -84,7 +103,10 @@ impl FileQueryRequest {
         let file_name_length_param = *file_name_length_param_byte as u8;
         idx += 1;
 
-        let flat_size = size_of::<u8>() + (file_name_length_param as usize) + size_of::<FileType>();
+        let flat_size = size_of::<QueryId>()
+            + size_of::<u8>()
+            + (file_name_length_param as usize)
+            + size_of::<FileType>();
         if input_buffer.len() != flat_size {
             return Err(FileQueryError {
                 kind: FileQueryErrorKind::RequestDeserializationFileNameLengthWrong,
@@ -107,6 +129,7 @@ impl FileQueryRequest {
         // idx += file_name_param_str_ref.len();
 
         Ok(FileQueryRequest {
+            query_id: query_id,
             file_type: file_type_param,
             file_name_length: file_name_length_param,
             file_name: String::from(file_name_param_str_ref).into_boxed_str(), // TODO: is there a nicer way to Box a str?
@@ -121,15 +144,15 @@ mod tests {
 
     #[test]
     fn test_file_query_request_new_ok() {
+        let timestamp = 123456789u64;
         let file_type_param = FileType::Any;
         let file_name_param = "*MyFileNameParameter*";
 
-        let request = FileQueryRequest::new(
-            file_type_param,
-            file_name_param, //
-        )
-        .unwrap();
+        let query_id = build_query_id(timestamp, &file_name_param, file_type_param);
 
+        let request = FileQueryRequest::new(timestamp, file_type_param, file_name_param).unwrap();
+
+        assert_eq!(request.query_id, query_id);
         assert_eq!(request.file_type, file_type_param);
         assert_eq!(request.file_name_length, file_name_param.len() as u8);
         assert_eq!(request.file_name, file_name_param.into());
@@ -137,6 +160,7 @@ mod tests {
 
     #[test]
     fn test_file_query_request_new_err_name_too_long() {
+        let timestamp = 123456789u64;
         let file_type_param = FileType::Any;
         let file_name_param = "*MyFileNameParameterThatIs\
         WayWayWayWayWayWayWayWayWayWayWayWayWayWayWayWayWayWayWayWayWayWayWayWayWayWayWay\
@@ -145,118 +169,184 @@ mod tests {
         TooLong*";
         assert!(file_name_param.len() > 255);
 
-        let result = FileQueryRequest::new(file_type_param, file_name_param);
-        assert!(result.is_err());
-        assert!(result.unwrap_err().kind == FileQueryErrorKind::RequestFileNameParamTooLong);
+        let request = FileQueryRequest::new(timestamp, file_type_param, file_name_param);
+        assert!(request.is_err());
+        assert!(request.unwrap_err().kind == FileQueryErrorKind::RequestFileNameParamTooLong);
     }
 
     #[test]
     fn test_file_query_request_serialize_ok() {
+        let timestamp = 123456789u64;
         let file_type_param = FileType::Any;
         let file_name_param = "*MyFileNameParameter*";
 
-        let request = FileQueryRequest::new(file_type_param, file_name_param).unwrap();
+        let request = FileQueryRequest::new(timestamp, file_type_param, file_name_param).unwrap();
 
-        let mut serialized = vec![0u8; request.flat_size()];
+        let mut buffer = vec![0u8; request.flat_size()];
+        assert!(request.serialize(&mut buffer).is_ok());
+        let mut idx = 0;
 
-        assert!(request.serialize(&mut serialized).is_ok());
-        assert_eq!(serialized[0], 0);
-        assert_eq!(serialized[1], 21);
+        let query_id = build_query_id(timestamp, file_name_param, file_type_param);
+        assert_eq!(buffer[idx..idx + size_of::<QueryId>()], query_id);
+        idx += size_of::<QueryId>();
+
+        assert_eq!(buffer[idx], file_type_param as u8);
+        idx += size_of::<FileType>();
+
+        assert_eq!(buffer[idx], file_name_param.len() as u8);
+        idx += size_of::<u8>();
 
         let file_name_param_bytes = file_name_param.as_bytes();
-        assert_eq!(&serialized[2..23], file_name_param_bytes);
+        assert_eq!(
+            &buffer[idx..idx + file_name_param.len()],
+            file_name_param_bytes
+        );
     }
 
     #[test]
     fn test_file_query_request_serialize_err_buffer_too_small() {
+        let timestamp = 123456789u64;
         let file_type_param = FileType::Any;
         let file_name_param = "*MyFileNameParameter*";
 
-        let request = FileQueryRequest::new(file_type_param, file_name_param).unwrap();
+        let request = FileQueryRequest::new(timestamp, file_type_param, file_name_param).unwrap();
 
-        let mut serialized = vec![0u8; 1];
-        let result = request.serialize(&mut serialized);
+        let mut buffer = vec![0u8; 1];
 
         assert_eq!(
-            result.unwrap_err().kind,
+            request.serialize(&mut buffer).unwrap_err().kind,
             FileQueryErrorKind::SerializationBufferTooSmall
         );
     }
 
     #[test]
     fn test_file_query_request_deserialize_ok() {
+        let timestamp = 123456789u64;
         let file_type_param = FileType::Any;
         let file_name_param = "*MyFileNameParameter*";
 
-        let mut serialized_request: Vec<u8> = vec![];
-        serialized_request.push(file_type_param as u8);
-        serialized_request.push(file_name_param.len() as u8);
+        let query_id = build_query_id(timestamp, file_name_param, file_type_param);
 
-        for c in file_name_param.chars() {
-            serialized_request.push(c as u8);
+        let mut buffer: Vec<u8> = vec![];
+
+        for byte in query_id {
+            buffer.push(byte);
         }
-        let request = FileQueryRequest::deserialize(&serialized_request).unwrap();
+        buffer.push(file_type_param as u8);
+        buffer.push(file_name_param.len() as u8);
+        for c in file_name_param.chars() {
+            buffer.push(c as u8);
+        }
 
+        let request = FileQueryRequest::deserialize(&buffer).unwrap();
+
+        assert_eq!(request.query_id, query_id);
         assert_eq!(request.file_type, file_type_param);
         assert_eq!(request.file_name_length, file_name_param.len() as u8);
         assert_eq!(request.file_name, file_name_param.into());
     }
 
     #[test]
-    fn test_file_query_request_deserialize_err_file_type_misformed() {
-        let serialized_request: Vec<u8> = vec![];
-        let result = FileQueryRequest::deserialize(&serialized_request);
+    fn test_file_query_request_deserialize_err_query_id_misformed() {
+        let buffer: Vec<u8> = vec![];
+        let request = FileQueryRequest::deserialize(&buffer);
 
         assert_eq!(
-            result.unwrap_err().kind,
+            request.unwrap_err().kind,
+            FileQueryErrorKind::RequestDeserializationQueryIdMisformed
+        );
+    }
+
+    #[test]
+    fn test_file_query_request_deserialize_err_file_type_misformed() {
+        let timestamp = 123456789u64;
+        let file_type_param = FileType::Any;
+        let file_name_param = "*MyFileNameParameter*";
+
+        let query_id = build_query_id(timestamp, file_name_param, file_type_param);
+
+        let mut buffer: Vec<u8> = vec![];
+
+        for byte in query_id {
+            buffer.push(byte);
+        }
+
+        let request = FileQueryRequest::deserialize(&buffer);
+
+        assert_eq!(
+            request.unwrap_err().kind,
             FileQueryErrorKind::RequestDeserializationFileTypeMisformed
         );
     }
 
     #[test]
     fn test_file_query_request_deserialize_err_file_type_unknown() {
-        let mut serialized_request: Vec<u8> = vec![];
-        serialized_request.push(255);
+        let timestamp = 123456789u64;
+        let file_type_param = FileType::Any;
+        let file_name_param = "*MyFileNameParameter*";
 
-        let result = FileQueryRequest::deserialize(&serialized_request);
+        let query_id = build_query_id(timestamp, file_name_param, file_type_param);
+
+        let mut buffer: Vec<u8> = vec![];
+
+        for byte in query_id {
+            buffer.push(byte);
+        }
+
+        buffer.push(u8::MAX);
+
+        let request = FileQueryRequest::deserialize(&buffer);
 
         assert_eq!(
-            result.unwrap_err().kind,
+            request.unwrap_err().kind,
             FileQueryErrorKind::RequestFileTypeUnknown
         );
     }
 
     #[test]
     fn test_file_query_request_deserialize_err_file_name_length_misformed() {
+        let timestamp = 123456789u64;
         let file_type_param = FileType::Any;
+        let file_name_param = "*MyFileNameParameter*";
 
-        let mut serialized_request: Vec<u8> = vec![];
-        serialized_request.push(file_type_param as u8);
+        let query_id = build_query_id(timestamp, file_name_param, file_type_param);
 
-        let result = FileQueryRequest::deserialize(&serialized_request);
+        let mut buffer: Vec<u8> = vec![];
+
+        for byte in query_id {
+            buffer.push(byte);
+        }
+
+        buffer.push(file_type_param as u8);
+
+        let request = FileQueryRequest::deserialize(&buffer);
 
         assert_eq!(
-            result.unwrap_err().kind,
+            request.unwrap_err().kind,
             FileQueryErrorKind::RequestDeserializationFileNameLengthMisformed
         );
     }
 
     #[test]
     fn test_file_query_request_deserialize_err_file_name_length_wrong() {
+        let timestamp = 123456789u64;
         let file_type_param = FileType::Any;
         let file_name_param = "*MyFileNameParameter*";
 
-        let mut serialized_request: Vec<u8> = vec![];
-        serialized_request.push(file_type_param as u8);
-        serialized_request.push(1); // length of file name should be here
+        let query_id = build_query_id(timestamp, file_name_param, file_type_param);
 
-        for c in file_name_param.chars() {
-            serialized_request.push(c as u8);
+        let mut buffer: Vec<u8> = vec![];
+
+        for byte in query_id {
+            buffer.push(byte);
         }
-        let result = FileQueryRequest::deserialize(&serialized_request);
+        buffer.push(file_type_param as u8);
+        buffer.push(1); // file name param length should be here
+
+        let request = FileQueryRequest::deserialize(&buffer);
 
         assert_eq!(
-            result.unwrap_err().kind,
+            request.unwrap_err().kind,
             FileQueryErrorKind::RequestDeserializationFileNameLengthWrong
         );
     }
@@ -264,17 +354,19 @@ mod tests {
     #[test]
     fn test_file_query_request_serialize_and_deserialize_ok() {
         // i.e. an integration test
-        // 1. create a file query request
+        let timestamp = 123456789u64;
         let file_type = FileType::Any;
         let file_name = String::from("AnotherFileNameParameter*");
-        let request = FileQueryRequest::new(file_type, &file_name).unwrap();
+        let request = FileQueryRequest::new(timestamp, file_type, &file_name).unwrap();
 
-        let mut serialized_request: Vec<u8> = vec![0u8; request.flat_size()];
-        request.serialize(&mut serialized_request).unwrap();
+        let mut serialized: Vec<u8> = vec![0u8; request.flat_size()];
+        request.serialize(&mut serialized).unwrap();
 
-        let deserialized_request = FileQueryRequest::deserialize(&serialized_request).unwrap();
-        assert_eq!(deserialized_request.file_type, file_type);
-        assert_eq!(deserialized_request.file_name_length, file_name.len() as u8);
-        assert_eq!(deserialized_request.file_name, file_name.into_boxed_str());
+        let deserialized = FileQueryRequest::deserialize(&serialized).unwrap();
+        let file_id = build_query_id(timestamp, &file_name, file_type);
+        assert_eq!(deserialized.query_id, file_id);
+        assert_eq!(deserialized.file_type, file_type);
+        assert_eq!(deserialized.file_name_length, file_name.len() as u8);
+        assert_eq!(deserialized.file_name, file_name.into_boxed_str());
     }
 }

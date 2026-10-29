@@ -241,7 +241,7 @@ mod tests {
         let mut idx = 0;
 
         assert_eq!(
-            buffer[idx..size_of::<FileId>()],
+            buffer[idx..idx + size_of::<FileId>()],
             build_file_id(file_name, file_data.as_bytes())
         );
         idx += size_of::<FileId>();
@@ -349,7 +349,7 @@ mod tests {
         let file_id = build_file_id(file_name, file_data.as_bytes());
 
         let mut buffer: Vec<u8> = vec![];
-        
+
         for byte in file_id {
             buffer.push(byte);
         }
@@ -371,7 +371,7 @@ mod tests {
         let file_id = build_file_id(file_name, file_data.as_bytes());
 
         let mut buffer: Vec<u8> = vec![];
-        
+
         for byte in file_id {
             buffer.push(byte);
         }
@@ -394,7 +394,7 @@ mod tests {
         let file_size = file_data.len();
 
         let mut buffer: Vec<u8> = vec![];
-        
+
         for byte in file_id {
             buffer.push(byte);
         }
@@ -421,7 +421,7 @@ mod tests {
         let file_size = file_data.len();
 
         let mut buffer: Vec<u8> = vec![];
-        
+
         for byte in file_id {
             buffer.push(byte);
         }
@@ -453,7 +453,7 @@ mod tests {
         let file_size = file_data.len();
 
         let mut buffer: Vec<u8> = vec![];
-        
+
         for byte in file_id {
             buffer.push(byte);
         }

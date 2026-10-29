@@ -7,3 +7,11 @@ pub struct FileQueryResponse {
     pub query_results_length: u8,
     pub query_results: Box<[FileQueryResult]>,
 }
+
+impl FileQueryResponse {
+//    pub fn new()
+
+//    pub fn serialize(&self, buffer: &[u8])
+
+//    pub fn deserialize(buffer: &[u8]) -> FileQueryResponse
+}
