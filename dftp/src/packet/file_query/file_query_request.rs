@@ -91,9 +91,15 @@ impl FileQueryRequest {
             });
         }
 
-        let Ok(file_name_param_str_ref) =
-            str::from_utf8(&input_buffer[idx..idx + file_name_length_param as usize])
+        let Some(file_name_param_bytes) =
+            input_buffer.get(idx..idx + file_name_length_param as usize)
         else {
+            return Err(FileQueryError {
+                kind: FileQueryErrorKind::ResultDeserializationFileNameMisformed,
+            });
+        };
+
+        let Ok(file_name_param_str_ref) = str::from_utf8(file_name_param_bytes) else {
             return Err(FileQueryError {
                 kind: FileQueryErrorKind::RequestDeserializationFileNameInvalidUtf8,
             });

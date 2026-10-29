@@ -92,19 +92,17 @@ impl FileQueryResult {
         for i in 0..size_of::<FileId>() {
             let Some(byte) = input_buffer.get(i) else {
                 return Err(FileQueryError {
-                    // TODO: replace with better error
-                    kind: FileQueryErrorKind::ResultDeserializationBufferMisformed,
+                    kind: FileQueryErrorKind::ResultDeserializationFileIdMisformed,
                 });
             };
-            file_id[i] = *byte; // TODO: safe?
+            file_id[i] = *byte;
         }
         idx += size_of::<FileId>();
 
         // file type
         let Some(file_type_byte) = input_buffer.get(idx) else {
             return Err(FileQueryError {
-                // TODO: replace with better error
-                kind: FileQueryErrorKind::ResultDeserializationBufferMisformed,
+                kind: FileQueryErrorKind::ResultDeserializationFileTypeMisformed,
             });
         };
         let Ok(file_type) = FileType::try_from(file_type_byte) else {
@@ -112,13 +110,13 @@ impl FileQueryResult {
                 kind: FileQueryErrorKind::ResultFileTypeUnknown,
             });
         };
+        idx += size_of::<FileType>();
 
         // file size
         let mut file_size_bytes = [0u8; size_of::<u64>()];
         let Some(file_size_bytes_ref) = input_buffer.get(idx..idx + size_of::<u64>()) else {
             return Err(FileQueryError {
-                // TODO: replace with better error
-                kind: FileQueryErrorKind::ResultDeserializationBufferMisformed,
+                kind: FileQueryErrorKind::ResultDeserializationFileSizeMisformed,
             });
         };
         for (i, byte) in file_size_bytes_ref.iter().enumerate() {
@@ -130,8 +128,7 @@ impl FileQueryResult {
         // file name length
         let Some(file_name_length) = input_buffer.get(idx) else {
             return Err(FileQueryError {
-                // TODO: replace with better error
-                kind: FileQueryErrorKind::ResultDeserializationBufferMisformed,
+                kind: FileQueryErrorKind::ResultDeserializationFileNameLengthMisformed,
             });
         };
         if input_buffer.len()
@@ -142,24 +139,22 @@ impl FileQueryResult {
                 + (*file_name_length as usize)
         {
             return Err(FileQueryError {
-                // TODO: replace with better error
-                kind: FileQueryErrorKind::ResultDeserializationBufferMisformed,
+                kind: FileQueryErrorKind::ResultDeserializationBufferWrongLength,
             });
         }
         idx += 1;
 
         // file name
-        // let mut file_name = Box::new(a);
-        let Some(file_name_bytes) = input_buffer.get(idx..(*file_name_length as usize)) else {
+        let Some(file_name_bytes) = input_buffer.get(idx..idx + (*file_name_length as usize))
+        else {
             return Err(FileQueryError {
-                // TODO: replace with better error
-                kind: FileQueryErrorKind::ResultDeserializationBufferMisformed,
+                // TODO: I believe this is unreachable because of the length check
+                kind: FileQueryErrorKind::ResultDeserializationFileNameMisformed,
             });
         };
         let Ok(file_name_str_ref) = str::from_utf8(file_name_bytes) else {
             return Err(FileQueryError {
-                // TODO: replace with better error
-                kind: FileQueryErrorKind::ResultDeserializationBufferMisformed,
+                kind: FileQueryErrorKind::ResultDeserializationFileNameInvalidUtf8,
             });
         };
 
@@ -178,6 +173,7 @@ mod tests {
     use crate::file::file_type::FileType;
 
     use super::*;
+    use alloc::vec::Vec;
     use const_hex as hex;
 
     #[test]
@@ -271,7 +267,209 @@ mod tests {
     }
 
     #[test]
+    fn test_file_query_result_serialize_err_buffer_too_small() {
+        let file_type = FileType::Any;
+        let file_name = "MyFileName.txt";
+        let file_data = "My file's data is this text.";
+        let result = FileQueryResult::new(file_name, &file_data.as_bytes(), file_type).unwrap();
+
+        let mut buffer = vec![0u8; 1];
+        assert_eq!(
+            result.serialize(&mut buffer).unwrap_err().kind,
+            FileQueryErrorKind::SerializationBufferTooSmall
+        );
+    }
+
+    #[test]
     fn test_file_query_result_deserialize_ok() {
-        todo!()
+        let file_type = FileType::Any;
+        let file_name = "MyFileName.txt";
+        let file_data = "My file's data is this text.";
+
+        let file_id = build_file_id(file_name, file_data.as_bytes());
+        let file_size = file_data.len() as u64;
+
+        let mut buffer: Vec<u8> = vec![];
+
+        for byte in file_id {
+            buffer.push(byte);
+        }
+        buffer.push(file_type as u8);
+        for byte in file_size.to_le_bytes() {
+            buffer.push(byte);
+        }
+        buffer.push(file_name.len() as u8);
+        for char in file_name.chars() {
+            buffer.push(char as u8);
+        }
+
+        let result = FileQueryResult::deserialize(&buffer).unwrap();
+        assert_eq!(result.file_id, file_id);
+        assert_eq!(result.file_type, file_type);
+        assert_eq!(result.file_size, file_size);
+        assert_eq!(result.file_name_length, file_name.len() as u8);
+        assert_eq!(result.file_name, file_name.into());
+    }
+
+    #[test]
+    fn test_file_query_result_deserialize_err_file_id_misformed() {
+        let buffer: Vec<u8> = vec![0u8, 1u8, 2u8, 3u8];
+
+        assert_eq!(
+            FileQueryResult::deserialize(&buffer).unwrap_err().kind,
+            FileQueryErrorKind::ResultDeserializationFileIdMisformed
+        );
+    }
+
+    #[test]
+    fn test_file_query_result_deserialize_err_file_type_misformed() {
+        let file_name = "MyFileName.txt";
+        let file_data = "My file's data is this text.";
+
+        let file_id = build_file_id(file_name, file_data.as_bytes());
+
+        let mut buffer: Vec<u8> = vec![];
+
+        for byte in file_id {
+            buffer.push(byte);
+        }
+
+        assert_eq!(
+            FileQueryResult::deserialize(&buffer).unwrap_err().kind,
+            FileQueryErrorKind::ResultDeserializationFileTypeMisformed
+        );
+    }
+
+    #[test]
+    fn test_file_query_result_deserialize_err_file_type_unknown() {
+        let file_name = "MyFileName.txt";
+        let file_data = "My file's data is this text.";
+        let file_type = u8::MAX;
+
+        let file_id = build_file_id(file_name, file_data.as_bytes());
+
+        let mut buffer: Vec<u8> = vec![];
+        
+        for byte in file_id {
+            buffer.push(byte);
+        }
+
+        buffer.push(file_type);
+
+        assert_eq!(
+            FileQueryResult::deserialize(&buffer).unwrap_err().kind,
+            FileQueryErrorKind::ResultFileTypeUnknown
+        );
+    }
+
+    #[test]
+    fn test_file_query_result_deserialize_err_file_size_misformed() {
+        let file_name = "MyFileName.txt";
+        let file_data = "My file's data is this text.";
+        let file_type = FileType::Any;
+
+        let file_id = build_file_id(file_name, file_data.as_bytes());
+
+        let mut buffer: Vec<u8> = vec![];
+        
+        for byte in file_id {
+            buffer.push(byte);
+        }
+
+        buffer.push(file_type as u8);
+
+        assert_eq!(
+            FileQueryResult::deserialize(&buffer).unwrap_err().kind,
+            FileQueryErrorKind::ResultDeserializationFileSizeMisformed
+        );
+    }
+
+    #[test]
+    fn test_file_query_result_deserialize_err_file_name_length_misformed() {
+        let file_name = "MyFileName.txt";
+        let file_data = "My file's data is this text.";
+        let file_type = FileType::Any;
+
+        let file_id = build_file_id(file_name, file_data.as_bytes());
+        let file_size = file_data.len();
+
+        let mut buffer: Vec<u8> = vec![];
+        
+        for byte in file_id {
+            buffer.push(byte);
+        }
+
+        buffer.push(file_type as u8);
+
+        for byte in file_size.to_le_bytes() {
+            buffer.push(byte);
+        }
+
+        assert_eq!(
+            FileQueryResult::deserialize(&buffer).unwrap_err().kind,
+            FileQueryErrorKind::ResultDeserializationFileNameLengthMisformed
+        );
+    }
+
+    #[test]
+    fn test_file_query_result_deserialize_err_buffer_wrong_length() {
+        let file_name = "MyFileName.txt";
+        let file_data = "My file's data is this text.";
+        let file_type = FileType::Any;
+
+        let file_id = build_file_id(file_name, file_data.as_bytes());
+        let file_size = file_data.len();
+
+        let mut buffer: Vec<u8> = vec![];
+        
+        for byte in file_id {
+            buffer.push(byte);
+        }
+
+        buffer.push(file_type as u8);
+
+        for byte in file_size.to_le_bytes() {
+            buffer.push(byte);
+        }
+
+        buffer.push(200);
+
+        assert_eq!(
+            FileQueryResult::deserialize(&buffer).unwrap_err().kind,
+            FileQueryErrorKind::ResultDeserializationBufferWrongLength
+        );
+    }
+
+    // #[test]
+    // fn test_file_query_result_deserialize_err_file_name_misformed() {}
+
+    #[test]
+    fn test_file_query_result_deserialize_err_file_name_invalid_utf8() {
+        let file_name = "MyFileName.txt";
+        let file_data = "My file's data is this text.";
+        let file_type = FileType::Any;
+
+        let file_id = build_file_id(file_name, file_data.as_bytes());
+        let file_size = file_data.len();
+
+        let mut buffer: Vec<u8> = vec![];
+        
+        for byte in file_id {
+            buffer.push(byte);
+        }
+
+        buffer.push(file_type as u8);
+
+        for byte in file_size.to_le_bytes() {
+            buffer.push(byte);
+        }
+
+        buffer.push(file_name.len() as u8);
+        buffer.append(&mut vec![0x80; file_name.len()]); // continuation bytes only
+
+        assert_eq!(
+            FileQueryResult::deserialize(&buffer).unwrap_err().kind,
+            FileQueryErrorKind::ResultDeserializationFileNameInvalidUtf8
+        );
     }
 }

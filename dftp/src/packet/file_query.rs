@@ -27,7 +27,13 @@ pub enum FileQueryErrorKind {
     ResultFileNameTooLong,
     ResultFileSizeTooBig,
     ResultFileTypeUnknown,
+    ResultDeserializationBufferWrongLength,
     ResultDeserializationBufferMisformed,
+    ResultDeserializationFileIdMisformed,
+    ResultDeserializationFileTypeMisformed,
+    ResultDeserializationFileSizeMisformed,
+    ResultDeserializationFileNameLengthMisformed,
+    ResultDeserializationFileNameMisformed,
     ResultDeserializationFileNameInvalidUtf8,
 }
 
