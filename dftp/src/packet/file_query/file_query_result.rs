@@ -8,7 +8,7 @@ use crate::{
     packet::file_query::{FileQueryError, FileQueryErrorKind},
 };
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct FileQueryResult {
     pub file_id: FileId,
     pub file_type: FileType,

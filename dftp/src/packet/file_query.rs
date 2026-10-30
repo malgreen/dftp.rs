@@ -14,7 +14,11 @@ mod file_query_response;
 pub use self::file_query_response::FileQueryResponse;
 
 pub type QueryId = [u8; 32];
-pub fn build_query_id(timestamp: u64, file_name_parameter: &str, file_type_parameter: FileType) -> QueryId {
+pub fn build_query_id(
+    timestamp: u64,
+    file_name_parameter: &str,
+    file_type_parameter: FileType,
+) -> QueryId {
     let mut hasher = Sha256::new();
 
     hasher.update(timestamp.to_le_bytes());
@@ -31,6 +35,7 @@ pub enum FileQueryErrorKind {
     RequestFileTypeUnknown,
     RequestFileNameParamTooLong,
     SerializationBufferTooSmall,
+    SerializationBufferWrongLength,
     RequestDeserializationBufferTooSmall,
     RequestDeserializationBufferMisformed,
     RequestDeserializationQueryIdMisformed,
@@ -49,6 +54,8 @@ pub enum FileQueryErrorKind {
     ResultDeserializationFileNameLengthMisformed,
     ResultDeserializationFileNameMisformed,
     ResultDeserializationFileNameInvalidUtf8,
+    ResponseTooManyResults,
+    ResponseDeserializationBufferMisformed,
 }
 
 #[derive(Debug)]
