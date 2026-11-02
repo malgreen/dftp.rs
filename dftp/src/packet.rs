@@ -2,6 +2,7 @@ use crate::packet::header::Header;
 use crate::packet::payload::Payload;
 
 pub mod file_query;
+pub mod file_sender;
 pub mod header;
 pub mod payload;
 

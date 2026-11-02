@@ -1,10 +1,8 @@
+use crate::file::file_type::FileType;
 use core::fmt::Display;
-
-mod file_query_request;
 use sha2::{Digest, Sha256};
 
-use crate::file::file_type::FileType;
-
+mod file_query_request;
 pub use self::file_query_request::FileQueryRequest;
 
 mod file_query_result;
