@@ -7,4 +7,3 @@ edition = "2024"
 sha2 = "0.11.0"
 log = "0.4.34"
 const-hex = "1.19.3"
-bytemuck = { version = "1.25.2", features = ["derive"] }
