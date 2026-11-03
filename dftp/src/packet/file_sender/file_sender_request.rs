@@ -1,6 +1,7 @@
 use alloc::{boxed::Box, vec::Vec};
 
 use crate::{
+    constants::{MAX_RECEIVERS, MAX_SENDERS, MIN_RECEIVERS, MIN_SENDERS},
     file::file_id::FileId,
     packet::file_sender::{
         FileSenderError,
@@ -9,11 +10,6 @@ use crate::{
     session::session_id::SessionId,
     traits::ByteSerializable,
 };
-
-const MIN_SENDERS: usize = 1;
-const MAX_SENDERS: usize = u8::MAX as usize;
-const MIN_RECEIVERS: usize = 1 as usize;
-const MAX_RECEIVERS: usize = u8::MAX as usize;
 
 #[derive(Debug)]
 pub struct FileSenderRequest {

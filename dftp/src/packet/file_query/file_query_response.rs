@@ -1,14 +1,10 @@
 use alloc::{boxed::Box, vec::Vec};
 
 use crate::{
-    file::{file_id::FileId, file_type::FileType},
-    packet::file_query::{
+    constants::MAX_RESULTS, file::{file_id::FileId, file_type::FileType}, packet::file_query::{
         FileQueryError, FileQueryErrorKind, QueryId, file_query_result::FileQueryResult,
-    },
-    traits::ByteSerializable,
+    }, traits::ByteSerializable,
 };
-
-const MAX_RESULTS: usize = 243;
 
 #[derive(Debug)]
 pub struct FileQueryResponse {
