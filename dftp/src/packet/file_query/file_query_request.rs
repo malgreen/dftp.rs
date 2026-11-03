@@ -3,6 +3,7 @@ use alloc::{boxed::Box, string::String};
 use crate::{
     file::file_type::FileType,
     packet::file_query::{FileQueryError, FileQueryErrorKind, QueryId, build_query_id},
+    traits::ByteSerializable,
 };
 
 // mod crate::file_query;
@@ -34,13 +35,15 @@ impl FileQueryRequest {
             file_name: file_name_param.into(),
         })
     }
+}
 
-    pub fn flat_size(&self) -> usize {
+impl ByteSerializable<FileQueryRequest, FileQueryError> for FileQueryRequest {
+    fn serialized_size(&self) -> usize {
         size_of::<QueryId>() + size_of::<u8>() + self.file_name.len() + size_of::<FileType>()
     }
 
-    pub fn serialize(&self, output_buffer: &mut [u8]) -> Result<(), FileQueryError> {
-        if output_buffer.len() < self.flat_size() {
+    fn serialize(&self, buffer: &mut [u8]) -> Result<(), FileQueryError> {
+        if buffer.len() < self.serialized_size() {
             return Err(FileQueryError {
                 kind: FileQueryErrorKind::SerializationBufferTooSmall,
             });
@@ -48,31 +51,31 @@ impl FileQueryRequest {
         let mut idx = 0;
 
         for byte in self.query_id {
-            output_buffer[idx] = byte;
+            buffer[idx] = byte;
             idx += 1;
         }
 
-        output_buffer[idx] = self.file_type as u8;
+        buffer[idx] = self.file_type as u8;
         idx += 1;
 
-        output_buffer[idx] = self.file_name_length;
+        buffer[idx] = self.file_name_length;
         idx += 1;
 
         // note that the str.chars() goes through each byte, not "letter" characters.
         // this is because Rust strings are UTF-8 encoded.
         // see Rust docs for details.
         for char in self.file_name.chars() {
-            output_buffer[idx] = char as u8;
+            buffer[idx] = char as u8;
             idx += 1;
         }
 
         Ok(())
     }
 
-    pub fn deserialize(input_buffer: &[u8]) -> Result<FileQueryRequest, FileQueryError> {
+    fn deserialize(buffer: &[u8]) -> Result<FileQueryRequest, FileQueryError> {
         let mut idx = 0;
 
-        let Some(query_id_bytes) = input_buffer.get(idx..idx + size_of::<QueryId>()) else {
+        let Some(query_id_bytes) = buffer.get(idx..idx + size_of::<QueryId>()) else {
             return Err(FileQueryError {
                 kind: FileQueryErrorKind::RequestDeserializationQueryIdMisformed,
             });
@@ -83,7 +86,7 @@ impl FileQueryRequest {
         }
         idx += size_of::<QueryId>();
 
-        let Some(file_type_param_byte) = input_buffer.get(idx) else {
+        let Some(file_type_param_byte) = buffer.get(idx) else {
             return Err(FileQueryError {
                 kind: FileQueryErrorKind::RequestDeserializationFileTypeMisformed,
             });
@@ -95,7 +98,7 @@ impl FileQueryRequest {
         };
         idx += 1;
 
-        let Some(file_name_length_param_byte) = input_buffer.get(idx) else {
+        let Some(file_name_length_param_byte) = buffer.get(idx) else {
             return Err(FileQueryError {
                 kind: FileQueryErrorKind::RequestDeserializationFileNameLengthMisformed,
             });
@@ -107,14 +110,13 @@ impl FileQueryRequest {
             + size_of::<u8>()
             + (file_name_length_param as usize)
             + size_of::<FileType>();
-        if input_buffer.len() != flat_size {
+        if buffer.len() != flat_size {
             return Err(FileQueryError {
                 kind: FileQueryErrorKind::RequestDeserializationFileNameLengthWrong,
             });
         }
 
-        let Some(file_name_param_bytes) =
-            input_buffer.get(idx..idx + file_name_length_param as usize)
+        let Some(file_name_param_bytes) = buffer.get(idx..idx + file_name_length_param as usize)
         else {
             return Err(FileQueryError {
                 kind: FileQueryErrorKind::ResultDeserializationFileNameMisformed,
@@ -182,7 +184,7 @@ mod tests {
 
         let request = FileQueryRequest::new(timestamp, file_type_param, file_name_param).unwrap();
 
-        let mut buffer = vec![0u8; request.flat_size()];
+        let mut buffer = vec![0u8; request.serialized_size()];
         assert!(request.serialize(&mut buffer).is_ok());
         let mut idx = 0;
 
@@ -359,7 +361,7 @@ mod tests {
         let file_name = String::from("AnotherFileNameParameter*");
         let request = FileQueryRequest::new(timestamp, file_type, &file_name).unwrap();
 
-        let mut serialized: Vec<u8> = vec![0u8; request.flat_size()];
+        let mut serialized: Vec<u8> = vec![0u8; request.serialized_size()];
         request.serialize(&mut serialized).unwrap();
 
         let deserialized = FileQueryRequest::deserialize(&serialized).unwrap();

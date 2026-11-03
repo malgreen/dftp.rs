@@ -6,6 +6,7 @@ use crate::{
         file_type::FileType,
     },
     packet::file_query::{FileQueryError, FileQueryErrorKind},
+    traits::ByteSerializable,
 };
 
 #[derive(Debug, Clone)]
@@ -45,7 +46,10 @@ impl FileQueryResult {
             file_name: String::from(file_name).into_boxed_str(),
         })
     }
-    pub fn flat_size(&self) -> usize {
+}
+
+impl ByteSerializable<FileQueryResult, FileQueryError> for FileQueryResult {
+    fn serialized_size(&self) -> usize {
         size_of::<FileId>()
             + size_of::<FileType>()
             + size_of::<u64>()
@@ -53,8 +57,8 @@ impl FileQueryResult {
             + self.file_name.len()
     }
 
-    pub fn serialize(&self, output_buffer: &mut [u8]) -> Result<(), FileQueryError> {
-        if output_buffer.len() < self.flat_size() {
+    fn serialize(&self, buffer: &mut [u8]) -> Result<(), FileQueryError> {
+        if buffer.len() < self.serialized_size() {
             return Err(FileQueryError {
                 kind: FileQueryErrorKind::SerializationBufferTooSmall,
             });
@@ -62,35 +66,35 @@ impl FileQueryResult {
         let mut idx: usize = 0;
 
         for byte in self.file_id {
-            output_buffer[idx] = byte;
+            buffer[idx] = byte;
             idx += 1;
         }
 
-        output_buffer[idx] = self.file_type as u8;
+        buffer[idx] = self.file_type as u8;
         idx += 1;
 
         for byte in self.file_size.to_le_bytes() {
-            output_buffer[idx] = byte;
+            buffer[idx] = byte;
             idx += 1;
         }
 
-        output_buffer[idx] = self.file_name_length;
+        buffer[idx] = self.file_name_length;
         idx += 1;
 
         for char in self.file_name.chars() {
-            output_buffer[idx] = char as u8;
+            buffer[idx] = char as u8;
             idx += 1;
         }
         Ok(())
     }
 
-    pub fn deserialize(input_buffer: &[u8]) -> Result<FileQueryResult, FileQueryError> {
+    fn deserialize(buffer: &[u8]) -> Result<FileQueryResult, FileQueryError> {
         let mut idx: usize = 0;
 
         // file id
         let mut file_id: FileId = [0u8; 32];
         for i in 0..size_of::<FileId>() {
-            let Some(byte) = input_buffer.get(i) else {
+            let Some(byte) = buffer.get(i) else {
                 return Err(FileQueryError {
                     kind: FileQueryErrorKind::ResultDeserializationFileIdMisformed,
                 });
@@ -100,7 +104,7 @@ impl FileQueryResult {
         idx += size_of::<FileId>();
 
         // file type
-        let Some(file_type_byte) = input_buffer.get(idx) else {
+        let Some(file_type_byte) = buffer.get(idx) else {
             return Err(FileQueryError {
                 kind: FileQueryErrorKind::ResultDeserializationFileTypeMisformed,
             });
@@ -114,7 +118,7 @@ impl FileQueryResult {
 
         // file size
         let mut file_size_bytes = [0u8; size_of::<u64>()];
-        let Some(file_size_bytes_ref) = input_buffer.get(idx..idx + size_of::<u64>()) else {
+        let Some(file_size_bytes_ref) = buffer.get(idx..idx + size_of::<u64>()) else {
             return Err(FileQueryError {
                 kind: FileQueryErrorKind::ResultDeserializationFileSizeMisformed,
             });
@@ -126,12 +130,12 @@ impl FileQueryResult {
         idx += size_of::<u64>();
 
         // file name length
-        let Some(file_name_length) = input_buffer.get(idx) else {
+        let Some(file_name_length) = buffer.get(idx) else {
             return Err(FileQueryError {
                 kind: FileQueryErrorKind::ResultDeserializationFileNameLengthMisformed,
             });
         };
-        if input_buffer.len()
+        if buffer.len()
             != size_of::<FileId>()
                 + size_of::<FileType>()
                 + size_of::<u64>()
@@ -145,8 +149,7 @@ impl FileQueryResult {
         idx += 1;
 
         // file name
-        let Some(file_name_bytes) = input_buffer.get(idx..idx + (*file_name_length as usize))
-        else {
+        let Some(file_name_bytes) = buffer.get(idx..idx + (*file_name_length as usize)) else {
             return Err(FileQueryError {
                 // TODO: I believe this is unreachable because of the length check
                 kind: FileQueryErrorKind::ResultDeserializationFileNameMisformed,
@@ -220,7 +223,7 @@ mod tests {
         let result = FileQueryResult::new(file_name, &file_data.as_bytes(), file_type).unwrap();
 
         assert_eq!(
-            result.flat_size(),
+            result.serialized_size(),
             size_of::<FileId>()
                 + size_of::<FileType>()
                 + size_of::<u64>()
@@ -236,7 +239,7 @@ mod tests {
         let file_data = "My file's data is this text.";
         let result = FileQueryResult::new(file_name, &file_data.as_bytes(), file_type).unwrap();
 
-        let mut buffer = vec![0u8; result.flat_size()];
+        let mut buffer = vec![0u8; result.serialized_size()];
         assert!(result.serialize(&mut buffer).is_ok());
         let mut idx = 0;
 

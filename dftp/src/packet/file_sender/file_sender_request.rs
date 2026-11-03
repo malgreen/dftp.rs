@@ -4,7 +4,7 @@ use crate::{
     file::file_id::FileId,
     packet::file_sender::{
         FileSenderError,
-        FileSenderErrorKind::{self, RequestNotEnoughSenders, RequestTooManySenders},
+        FileSenderErrorKind::{self},
     },
     session::session_id::SessionId,
     traits::ByteSerializable,

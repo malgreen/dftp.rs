@@ -5,6 +5,7 @@ use crate::{
     packet::file_query::{
         FileQueryError, FileQueryErrorKind, QueryId, file_query_result::FileQueryResult,
     },
+    traits::ByteSerializable,
 };
 
 const MAX_RESULTS: usize = 243;
@@ -33,17 +34,19 @@ impl FileQueryResponse {
             query_results: query_results.into(),
         })
     }
+}
 
-    pub fn serialized_size(&self) -> usize {
+impl ByteSerializable<FileQueryResponse, FileQueryError> for FileQueryResponse {
+    fn serialized_size(&self) -> usize {
         size_of::<QueryId>()
             + size_of::<u8>()
             + self
                 .query_results
                 .iter()
-                .fold(0, |acc, result| acc + result.flat_size())
+                .fold(0, |acc, result| acc + result.serialized_size())
     }
 
-    pub fn serialize(&self, buffer: &mut [u8]) -> Result<(), FileQueryError> {
+    fn serialize(&self, buffer: &mut [u8]) -> Result<(), FileQueryError> {
         if buffer.len() != self.serialized_size() {
             return Err(FileQueryError {
                 kind: FileQueryErrorKind::SerializationBufferWrongLength,
@@ -61,7 +64,7 @@ impl FileQueryResponse {
         idx += 1;
 
         for result in &self.query_results {
-            let mut result_buffer = vec![0u8; result.flat_size()].into_boxed_slice();
+            let mut result_buffer = vec![0u8; result.serialized_size()].into_boxed_slice();
             result.serialize(result_buffer.as_mut())?;
             for byte in result_buffer {
                 buffer[idx] = byte;
@@ -72,11 +75,10 @@ impl FileQueryResponse {
         Ok(())
     }
 
-    pub fn deserialize(buffer: &[u8]) -> Result<FileQueryResponse, FileQueryError> {
+    fn deserialize(buffer: &[u8]) -> Result<FileQueryResponse, FileQueryError> {
         let mut idx: usize = 0;
 
         let mut query_id: QueryId = [0u8; size_of::<QueryId>()];
-        // query_id[idx..idx + size_of::<QueryId>()] = buffer[idx..idx + size_of::<QueryId>()];
         let Some(query_id_bytes) = buffer.get(idx..idx + size_of::<QueryId>()) else {
             return Err(FileQueryError {
                 kind: FileQueryErrorKind::ResponseDeserializationBufferMisformed, // TODO
@@ -86,15 +88,11 @@ impl FileQueryResponse {
             query_id[idx] = *byte;
             idx += size_of::<u8>();
         }
-        // idx += size_of::<QueryId>();
 
         let query_results_length = buffer[idx];
         idx += size_of::<u8>();
 
         let mut query_results: Vec<FileQueryResult> = vec![];
-        // if query_results_length == 0 {
-        //     return Ok(FileQueryResponse { query_id, query_results_length, })
-        // }
         for _ in 0..query_results_length {
             let Some(result_file_name_length) =
                 buffer.get(idx + size_of::<FileId>() + size_of::<FileType>() + size_of::<u64>())
@@ -113,7 +111,7 @@ impl FileQueryResponse {
                     kind: FileQueryErrorKind::ResponseDeserializationBufferMisformed, // TODO
                 });
             };
-            idx += result.flat_size();
+            idx += result.serialized_size();
             query_results.push(result);
         }
 
@@ -136,6 +134,7 @@ mod tests {
         packet::file_query::{
             FileQueryErrorKind, FileQueryResponse, FileQueryResult, QueryId, build_query_id,
         },
+        traits::ByteSerializable,
     };
 
     #[test]
@@ -205,8 +204,8 @@ mod tests {
             response.serialized_size(),
             size_of::<QueryId>()
                 + size_of::<u8>()
-                + query_results[0].flat_size()
-                + query_results[1].flat_size()
+                + query_results[1].serialized_size()
+                + query_results[0].serialized_size()
         )
     }
 
@@ -321,11 +320,11 @@ mod tests {
 
         buffer.push(query_results.len() as u8);
 
-        let mut result_1_buffer = vec![0u8; query_results[0].flat_size()];
+        let mut result_1_buffer = vec![0u8; query_results[0].serialized_size()];
         assert!(query_results[0].serialize(&mut result_1_buffer).is_ok());
         buffer.append(&mut result_1_buffer);
 
-        let mut result_2_buffer = vec![0u8; query_results[1].flat_size()];
+        let mut result_2_buffer = vec![0u8; query_results[1].serialized_size()];
         assert!(query_results[1].serialize(&mut result_2_buffer).is_ok());
         buffer.append(&mut result_2_buffer);
 
