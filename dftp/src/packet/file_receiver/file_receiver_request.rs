@@ -90,3 +90,68 @@ impl FileReceiverRequest {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use core::net::Ipv4Addr;
+
+    use alloc::boxed::Box;
+
+    use crate::{
+        file::{
+            file_chunk::build_file_chunks,
+            file_hash_tree::{FileHashTree, build_file_hash_tree},
+            file_id::build_file_id,
+        },
+        packet::file_receiver::FileReceiverRequest,
+        session::session_id::build_session_id,
+    };
+
+    #[test]
+    fn test_file_receiver_request_new_ok() {
+        let timestamp = 123456789u64;
+        let file_name = "MyFileName.txt";
+        let file_data = "My file's data is this text.";
+        let file_id = build_file_id(file_name, file_data.as_bytes());
+        let chunk_size = 2u16;
+        let session_id = build_session_id(file_id, chunk_size, timestamp);
+        let senders = [Ipv4Addr::new(192, 181, 1, 100).to_ipv6_mapped().to_bits()];
+        let receivers = [
+            Ipv4Addr::new(192, 181, 1, 125).to_ipv6_mapped().to_bits(),
+            Ipv4Addr::new(192, 181, 1, 175).to_ipv6_mapped().to_bits(),
+        ];
+        // let file_chunks = build_file_chunks(file_data.as_bytes(), chunk_size);
+        // let file_hash_tree = build_file_hash_tree(file_chunks.into());
+        let file_hash_tree: Box<FileHashTree> = vec![].into();
+        let request = FileReceiverRequest::new(
+            session_id,
+            file_id,
+            chunk_size,
+            &senders,
+            &receivers,
+            file_data.len() as u64,
+            file_name,
+            &file_hash_tree,
+        )
+        .unwrap();
+
+        assert_eq!(request.session_id, session_id);
+        assert_eq!(request.file_id, file_id);
+        assert_eq!(request.chunk_size, chunk_size);
+        assert_eq!(request.senders_length, senders.len() as u8);
+        for i in 0..senders.len() {
+            assert_eq!(request.senders[i], senders[i]);
+        }
+        assert_eq!(request.receivers_length, receivers.len() as u8);
+        for i in 0..receivers.len() {
+            assert_eq!(request.receivers[i], receivers[i]);
+        }
+        assert_eq!(request.file_size, file_data.len() as u64);
+        assert_eq!(request.file_name_length, file_name.len() as u8);
+        assert_eq!(request.file_name, file_name.into());
+        assert_eq!(request.file_hash_tree_length, file_hash_tree.len() as u16);
+        for i in 0..file_hash_tree.len() {
+            assert_eq!(request.file_hash_tree[i], file_hash_tree[i]);
+        }
+    }
+}
