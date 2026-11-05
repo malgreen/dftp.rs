@@ -1,25 +1,22 @@
 use alloc::{boxed::Box, vec::Vec};
 
-// TODO: u64 vs usize
-
 pub fn get_chunk_amount(file_size_bytes: u64, chunk_size_bytes: u16) -> u64 {
     (chunk_size_bytes as u64 * file_size_bytes.div_ceil(chunk_size_bytes as u64))
         / chunk_size_bytes as u64
 }
 
-// TODO: vec vs arrays
-pub fn build_file_chunks(file_content: &[u8], chunk_size_bytes: u16) -> Box<[Box<[u8]>]> {
+pub fn build_file_chunks(file_data: &[u8], chunk_size: u16) -> Box<[Box<[u8]>]> {
     let mut chunks: Vec<Box<[u8]>> = vec![];
-    let chunk_amount = get_chunk_amount(file_content.len() as u64, chunk_size_bytes);
+    let chunk_amount = get_chunk_amount(file_data.len() as u64, chunk_size);
     for c in 0..chunk_amount as u64 {
-        let mut chunk: Vec<u8> = vec![0; chunk_size_bytes as usize];
-        let start = (c * chunk_size_bytes as u64) as usize;
-        let end = start + chunk_size_bytes as usize;
+        let mut chunk: Vec<u8> = vec![0; chunk_size as usize];
+        let start = (c * chunk_size as u64) as usize;
+        let end = start + chunk_size as usize;
         for (i, j) in (start..end).enumerate() {
-            if j >= file_content.len() {
+            if j >= file_data.len() {
                 break;
             }
-            chunk[i] = file_content[j];
+            chunk[i] = file_data[j];
         }
         chunks.push(chunk.into_boxed_slice());
     }

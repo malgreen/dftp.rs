@@ -3,7 +3,7 @@ use sha2::{Digest, Sha256};
 /// Files are identified by a 32-byte hash of the file name and content
 pub type FileId = [u8; 32];
 
-// TODO: error handling
+// TODO: error handling (check if file name is correct length)
 pub fn build_file_id(file_name: &str, file_content: &[u8]) -> FileId {
     let mut hasher = Sha256::new();
 
@@ -17,7 +17,7 @@ pub fn build_file_id(file_name: &str, file_content: &[u8]) -> FileId {
 mod tests {
     use super::*;
 
-    use const_hex as hex; // TODO: maybe unnecessary. try to remove dependency.
+    use const_hex as hex;
     #[test]
     fn build_file_id_works_with_text() {
         // hex: 6d795f66696c652e747874

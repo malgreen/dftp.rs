@@ -10,28 +10,58 @@
 use alloc::{boxed::Box, vec::Vec};
 use sha2::{Digest, Sha256};
 
-// an array of 256-bit (8-byte) hashes
-pub type FileHash = [u8; 32];
-pub type FileHashTree = [FileHash];
+/// A 256-bit (8-byte) hash
+pub type H256 = [u8; 32];
 
-pub fn build_file_hash_tree(file_chunks: &[&[u8]]) -> Box<FileHashTree> {
-    todo!()
-    // let mut file_hash_tree: Vec<FileHash> = vec![];
-    // // build leaf nodes
-    // for &chunk in file_chunks {
-    //     file_hash_tree.push(Sha256::digest(chunk).into());
-    // }
-    // let leaf_amount = file_hash_tree.len();
-    // let height = leaf_amount.ilog2() + 1 + 1; // because ilog rounds down
-    // let f = (leaf_amount as f128).log2().ceil() as i64;
+pub type FileHashTree = [H256];
 
-    // let i = 0;
-    // while i < leaf_amount {}
-    // for mut i in 0..leaf_amount {}
+pub fn build_file_hash_tree(file_chunks: &[Box<[u8]>]) -> Box<FileHashTree> {
+    let mut file_hash_tree: Vec<H256> = vec![];
+    // build leaf nodes
+    for chunk in file_chunks {
+        file_hash_tree.push(Sha256::digest(chunk).into());
+    }
+    let leaf_amount = file_hash_tree.len();
 
-    // file_hash_tree.into()
+    build_tree_recursive(&mut file_hash_tree, 0, leaf_amount);
+
+    file_hash_tree.into()
 }
 
-// fn build_tree_recursive(nodes: &mut Vec<FileHash>) -> {
-//     if nodes.len()
-// }
+fn build_tree_recursive(tree: &mut Vec<H256>, mut start: usize, end: usize) {
+    let mut counter = 0;
+    while start < end {
+        let left = tree[start];
+        let right = if start + 1 < end {
+            tree[start + 1]
+        } else {
+            left
+        };
+        start += 2;
+        let mut hasher = Sha256::new();
+        hasher.update(left);
+        hasher.update(right);
+        let parent: H256 = hasher.finalize().into();
+        tree.push(parent);
+        counter += 1;
+    }
+    if counter == 1 {
+        return;
+    } else {
+        build_tree_recursive(tree, end, end + counter);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::file::{file_chunk::build_file_chunks, file_hash_tree::build_file_hash_tree};
+
+    #[test]
+    fn build_file_hash_tree_ok() {
+        let file_data = "Hello world! This is my file data.";
+        let chunk_size = 8u16;
+        let chunks = build_file_chunks(file_data.as_bytes(), chunk_size);
+        let file_hash_tree = build_file_hash_tree(&chunks);
+        assert_eq!(file_hash_tree.len(), 11);
+    }
+}
