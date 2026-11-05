@@ -134,7 +134,7 @@ impl ByteSerializable<FileQueryRequest, FileQueryError> for FileQueryRequest {
             query_id: query_id,
             file_type: file_type_param,
             file_name_length: file_name_length_param,
-            file_name: String::from(file_name_param_str_ref).into_boxed_str(), // TODO: is there a nicer way to Box a str?
+            file_name: String::from(file_name_param_str_ref).into_boxed_str(),
         })
     }
 }

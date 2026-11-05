@@ -6,7 +6,7 @@ use crate::{
         MIN_SENDERS,
     },
     file::{
-        file_hash_tree::{self, FileHash, FileHashTree},
+        file_hash_tree::{FileHashTree, H256},
         file_id::FileId,
     },
     packet::file_receiver::{FileReceiverError, FileReceiverErrorKind},
@@ -105,7 +105,7 @@ impl ByteSerializable<FileReceiverRequest, FileReceiverError> for FileReceiverRe
             + size_of::<u8>()
             + self.file_name_length as usize
             + size_of::<u16>()
-            + (size_of::<FileHash>() * self.file_hash_tree_length as usize)
+            + (size_of::<H256>() * self.file_hash_tree_length as usize)
     }
 
     fn serialize(&self, buffer: &mut [u8]) -> Result<(), FileReceiverError> {
@@ -301,19 +301,19 @@ impl ByteSerializable<FileReceiverRequest, FileReceiverError> for FileReceiverRe
         ]);
         idx += size_of::<u16>();
 
-        let mut file_hash_tree: Vec<FileHash> = vec![];
+        let mut file_hash_tree: Vec<H256> = vec![];
         for _ in 0..file_hash_tree_length {
-            let Some(file_hash_bytes) = buffer.get(idx..idx + size_of::<FileHash>()) else {
+            let Some(file_hash_bytes) = buffer.get(idx..idx + size_of::<H256>()) else {
                 return Err(FileReceiverError {
                     kind: FileReceiverErrorKind::RequestDeserializationFileHashTreeMisformed,
                 });
             };
-            let mut file_hash: FileHash = [0u8; 32];
+            let mut file_hash: H256 = [0u8; 32];
             for i in 0..file_hash.len() {
                 file_hash[i] = file_hash_bytes[i];
             }
             file_hash_tree.push(file_hash);
-            idx += size_of::<FileHash>();
+            idx += size_of::<H256>();
         }
 
         Ok(FileReceiverRequest {
@@ -337,19 +337,14 @@ impl ByteSerializable<FileReceiverRequest, FileReceiverError> for FileReceiverRe
 mod tests {
     use core::net::Ipv4Addr;
 
-    use alloc::boxed::Box;
-
     use crate::{
         file::{
             file_chunk::build_file_chunks,
-            file_hash_tree::{FileHash, FileHashTree, build_file_hash_tree},
+            file_hash_tree::{H256, build_file_hash_tree},
             file_id::{FileId, build_file_id},
         },
         packet::file_receiver::FileReceiverRequest,
-        session::{
-            self,
-            session_id::{SessionId, build_session_id},
-        },
+        session::session_id::{SessionId, build_session_id},
         traits::ByteSerializable,
     };
 
@@ -359,17 +354,19 @@ mod tests {
         let file_name = "MyFileName.txt";
         let file_data = "My file's data is this text.";
         let file_id = build_file_id(file_name, file_data.as_bytes());
-        let chunk_size = 2u16;
+        let chunk_size = 2u16; // 2 bytes chunk size
         let session_id = build_session_id(file_id, chunk_size, timestamp);
         let senders = [Ipv4Addr::new(192, 181, 1, 100).to_ipv6_mapped().to_bits()];
         let receivers = [
             Ipv4Addr::new(192, 181, 1, 125).to_ipv6_mapped().to_bits(),
             Ipv4Addr::new(192, 181, 1, 175).to_ipv6_mapped().to_bits(),
         ];
-        // TODO: use actual file chunks and file hash tree
-        // let file_chunks = build_file_chunks(file_data.as_bytes(), chunk_size);
-        // let file_hash_tree = build_file_hash_tree(file_chunks.into());
-        let file_hash_tree: Box<FileHashTree> = vec![].into();
+        let file_chunks = build_file_chunks(file_data.as_bytes(), chunk_size);
+        let file_hash_tree = build_file_hash_tree(&file_chunks).unwrap();
+        // sanity check for file hash tree
+        assert_eq!(file_chunks.len(), 14);
+        assert_eq!(file_hash_tree.len(), 28);
+
         let request = FileReceiverRequest::new(
             session_id,
             file_id,
@@ -415,10 +412,8 @@ mod tests {
             Ipv4Addr::new(192, 181, 1, 125).to_ipv6_mapped().to_bits(),
             Ipv4Addr::new(192, 181, 1, 175).to_ipv6_mapped().to_bits(),
         ];
-        // TODO: use actual file chunks and file hash tree
-        // let file_chunks = build_file_chunks(file_data.as_bytes(), chunk_size);
-        // let file_hash_tree = build_file_hash_tree(file_chunks.into());
-        let file_hash_tree: Box<FileHashTree> = vec![].into();
+        let file_chunks = build_file_chunks(file_data.as_bytes(), chunk_size);
+        let file_hash_tree = build_file_hash_tree(&file_chunks).unwrap();
         let request = FileReceiverRequest::new(
             session_id,
             file_id,
@@ -442,7 +437,7 @@ mod tests {
             + size_of::<u8>()
             + file_name.len()
             + size_of::<u16>()
-            + (size_of::<FileHash>() * file_hash_tree.len());
+            + (size_of::<H256>() * file_hash_tree.len());
 
         let serialized_size = request.serialized_size();
         assert_eq!(serialized_size, size);
@@ -467,10 +462,8 @@ mod tests {
             Ipv4Addr::new(192, 181, 1, 125).to_ipv6_mapped().to_bits(),
             Ipv4Addr::new(192, 181, 1, 175).to_ipv6_mapped().to_bits(),
         ];
-        // TODO: use actual file chunks and file hash tree
-        // let file_chunks = build_file_chunks(file_data.as_bytes(), chunk_size);
-        // let file_hash_tree = build_file_hash_tree(file_chunks.into());
-        let file_hash_tree: Box<FileHashTree> = vec![].into();
+        let file_chunks = build_file_chunks(file_data.as_bytes(), chunk_size);
+        let file_hash_tree = build_file_hash_tree(&file_chunks).unwrap();
         let request = FileReceiverRequest::new(
             session_id,
             file_id,

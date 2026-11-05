@@ -1,9 +1,12 @@
 use alloc::{boxed::Box, vec::Vec};
 
 use crate::{
-    constants::MAX_RESULTS, file::{file_id::FileId, file_type::FileType}, packet::file_query::{
+    constants::MAX_RESULTS,
+    file::{file_id::FileId, file_type::FileType},
+    packet::file_query::{
         FileQueryError, FileQueryErrorKind, QueryId, file_query_result::FileQueryResult,
-    }, traits::ByteSerializable,
+    },
+    traits::ByteSerializable,
 };
 
 #[derive(Debug)]
@@ -77,7 +80,7 @@ impl ByteSerializable<FileQueryResponse, FileQueryError> for FileQueryResponse {
         let mut query_id: QueryId = [0u8; size_of::<QueryId>()];
         let Some(query_id_bytes) = buffer.get(idx..idx + size_of::<QueryId>()) else {
             return Err(FileQueryError {
-                kind: FileQueryErrorKind::ResponseDeserializationBufferMisformed, // TODO
+                kind: FileQueryErrorKind::ResponseDeserializationQueryIdMisformed,
             });
         };
         for byte in query_id_bytes {
@@ -85,7 +88,11 @@ impl ByteSerializable<FileQueryResponse, FileQueryError> for FileQueryResponse {
             idx += size_of::<u8>();
         }
 
-        let query_results_length = buffer[idx];
+        let Some(&query_results_length) = buffer.get(idx) else {
+            return Err(FileQueryError {
+                kind: FileQueryErrorKind::ResponseDeserializationQueryResultsLengthMisformed,
+            });
+        };
         idx += size_of::<u8>();
 
         let mut query_results: Vec<FileQueryResult> = vec![];
@@ -94,7 +101,7 @@ impl ByteSerializable<FileQueryResponse, FileQueryError> for FileQueryResponse {
                 buffer.get(idx + size_of::<FileId>() + size_of::<FileType>() + size_of::<u64>())
             else {
                 return Err(FileQueryError {
-                    kind: FileQueryErrorKind::ResponseDeserializationBufferMisformed, // TODO
+                    kind: FileQueryErrorKind::ResponseDeserializationQueryResultsMisformed,
                 });
             };
             let result_size = size_of::<FileId>()
@@ -102,11 +109,7 @@ impl ByteSerializable<FileQueryResponse, FileQueryError> for FileQueryResponse {
                 + size_of::<u64>()
                 + size_of::<u8>()
                 + *result_file_name_length as usize;
-            let Ok(result) = FileQueryResult::deserialize(&buffer[idx..idx + result_size]) else {
-                return Err(FileQueryError {
-                    kind: FileQueryErrorKind::ResponseDeserializationBufferMisformed, // TODO
-                });
-            };
+            let result = FileQueryResult::deserialize(&buffer[idx..idx + result_size])?;
             idx += result.serialized_size();
             query_results.push(result);
         }

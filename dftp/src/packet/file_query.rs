@@ -53,7 +53,9 @@ pub enum FileQueryErrorKind {
     ResultDeserializationFileNameMisformed,
     ResultDeserializationFileNameInvalidUtf8,
     ResponseTooManyResults,
-    ResponseDeserializationBufferMisformed,
+    ResponseDeserializationQueryIdMisformed,
+    ResponseDeserializationQueryResultsLengthMisformed,
+    ResponseDeserializationQueryResultsMisformed,
 }
 
 #[derive(Debug)]
