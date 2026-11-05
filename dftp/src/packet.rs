@@ -1,6 +1,7 @@
 use crate::packet::header::Header;
 use crate::packet::payload::Payload;
 
+pub mod chunk_transfer;
 pub mod file_query;
 pub mod file_receiver;
 pub mod file_sender;

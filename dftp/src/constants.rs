@@ -6,3 +6,5 @@ pub(crate) const MAX_RECEIVERS: usize = u8::MAX as usize;
 pub(crate) const MAX_PAYLOAD_SIZE: usize = 65480;
 pub(crate) const MAX_FILE_NAME_LENGTH: usize = u8::MAX as usize;
 pub(crate) const MAX_FILE_HASH_TREE_NODES: usize = 1780;
+pub(crate) const MAX_CHUNK_SIZE: usize = 64512;
+pub(crate) const MAX_CHUNK_INDICES_PER_REQUEST: usize = 8180;
