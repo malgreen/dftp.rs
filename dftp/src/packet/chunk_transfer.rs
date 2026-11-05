@@ -12,6 +12,7 @@ pub enum ChunkTransferErrorKind {
     // general
     SerializationBufferTooSmall,
     SerializationBufferWrongLength,
+    DeserializationBufferWrongLength,
 
     // request-specific
     RequestTooManyChunkIndices,
@@ -24,7 +25,7 @@ pub enum ChunkTransferErrorKind {
     ResponseDeserializationSessionIdMisformed,
     ResponseDeserializationChunkIndexMisformed,
     ResponseDeserializationChunkDataLengthMisformed,
-    ResponseDeserializationChunkMisformed,
+    ResponseDeserializationChunkDataMisformed,
 }
 
 #[derive(Debug)]
