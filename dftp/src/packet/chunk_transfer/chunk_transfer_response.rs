@@ -11,6 +11,7 @@ use crate::{
     traits::ByteSerializable,
 };
 
+#[derive(Debug)]
 pub struct ChunkTransferResponse {
     pub session_id: SessionId,
     pub chunk_index: u64,

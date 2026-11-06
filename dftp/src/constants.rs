@@ -8,3 +8,5 @@ pub(crate) const MAX_FILE_NAME_LENGTH: usize = u8::MAX as usize;
 pub(crate) const MAX_FILE_HASH_TREE_NODES: usize = 1780;
 pub(crate) const MAX_CHUNK_SIZE: usize = 64512;
 pub(crate) const MAX_CHUNK_INDICES_PER_REQUEST: usize = 8180;
+pub(crate) const CRC_8_ALGORITHM: &'static crc::Algorithm<u8> = &crc::CRC_8_OPENSAFETY;
+pub(crate) const CRC_32_ALGORIHM: &'static crc::Algorithm<u32> = &crc::CRC_32_ISO_HDLC;
