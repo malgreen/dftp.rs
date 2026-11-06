@@ -1,8 +1,11 @@
+use core::fmt::Display;
+
 use crc::Crc;
 
 use crate::{
     constants::{CRC_8_ALGORITHM, CRC_32_ALGORIHM},
-    packet::payload::Payload,
+    packet::payload::{self, Payload},
+    traits::ByteSerializable,
 };
 
 #[repr(C)]
@@ -36,6 +39,117 @@ impl Header {
             payload_length,
             payload_checksum,
         }
+    }
+}
+
+impl ByteSerializable<Header, HeaderError> for Header {
+    fn serialized_size(&self) -> usize {
+        size_of::<u8>() + size_of::<u8>() + size_of::<u16>() + size_of::<u32>()
+    }
+
+    fn serialize(&self, buffer: &mut [u8]) -> Result<(), HeaderError> {
+        if buffer.len() != self.serialized_size() {
+            return Err(HeaderError {
+                kind: HeaderErrorKind::SerializationBufferWrongLength,
+            });
+        }
+
+        let mut idx = 0;
+
+        buffer[idx] = self.header_checksum;
+        idx += 1;
+
+        buffer[idx] = self.payload_code;
+        idx += 1;
+
+        for byte in self.payload_length.to_le_bytes() {
+            buffer[idx] = byte;
+            idx += 1;
+        }
+
+        for byte in self.payload_checksum.to_le_bytes() {
+            buffer[idx] = byte;
+            idx += 1;
+        }
+
+        Ok(())
+    }
+
+    fn deserialize(buffer: &[u8]) -> Result<Header, HeaderError> {
+        let mut idx = 0;
+
+        let Some(&header_checksum) = buffer.get(idx) else {
+            return Err(HeaderError {
+                kind: HeaderErrorKind::DeserializationHeaderChecksumMisformed,
+            });
+        };
+        idx += size_of_val(&header_checksum);
+
+        let Some(&payload_code) = buffer.get(idx) else {
+            return Err(HeaderError {
+                kind: HeaderErrorKind::DeserializationPayloadCodeMisformed,
+            });
+        };
+        idx += size_of_val(&payload_code);
+
+        let mut payload_length_bytes = [0u8; size_of::<u16>()];
+        let Some(payload_length_bytes_ref) =
+            buffer.get(idx..idx + size_of_val(&payload_length_bytes))
+        else {
+            return Err(HeaderError {
+                kind: HeaderErrorKind::DeserializationPayloadLengthMisformed,
+            });
+        };
+        for i in 0..payload_length_bytes.len() {
+            payload_length_bytes[i] = payload_length_bytes_ref[i];
+        }
+        let payload_length = u16::from_le_bytes(payload_length_bytes);
+        idx += size_of_val(&payload_length);
+
+        let mut payload_checksum_bytes = [0u8; size_of::<u32>()];
+        let Some(payload_checksum_bytes_ref) =
+            buffer.get(idx..idx + size_of_val(&payload_checksum_bytes))
+        else {
+            return Err(HeaderError {
+                kind: HeaderErrorKind::DeserializationPayloadChecksumMisformed,
+            });
+        };
+        for i in 0..payload_checksum_bytes.len() {
+            payload_checksum_bytes[i] = payload_checksum_bytes_ref[i];
+        }
+        let payload_checksum = u32::from_le_bytes(payload_checksum_bytes);
+        //idx += size_of_val(&payload_checksum);
+
+        Ok(Header {
+            header_checksum,
+            payload_code,
+            payload_length,
+            payload_checksum,
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u8)]
+pub enum HeaderErrorKind {
+    WrongHeaderChecksum,
+    WrongPayloadChecksum,
+    SerializationBufferWrongLength,
+    DeserializationBufferWrongLength,
+    DeserializationHeaderChecksumMisformed,
+    DeserializationPayloadCodeMisformed,
+    DeserializationPayloadLengthMisformed,
+    DeserializationPayloadChecksumMisformed,
+}
+
+#[derive(Debug)]
+pub struct HeaderError {
+    pub kind: HeaderErrorKind,
+}
+
+impl Display for HeaderError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "Header Error: {:?}", self.kind)
     }
 }
 
