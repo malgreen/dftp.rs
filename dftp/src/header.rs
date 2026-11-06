@@ -4,7 +4,7 @@ use crc::Crc;
 
 use crate::{
     constants::{CRC_8_ALGORITHM, CRC_32_ALGORIHM},
-    packet::payload::{self, Payload},
+    payload::Payload,
     traits::ByteSerializable,
 };
 

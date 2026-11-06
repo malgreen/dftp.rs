@@ -3,7 +3,7 @@ use alloc::{boxed::Box, vec::Vec};
 use crate::{
     constants::{MAX_RECEIVERS, MAX_SENDERS, MIN_RECEIVERS, MIN_SENDERS},
     file::file_id::FileId,
-    packet::file_sender::{
+    payload::file_sender::{
         FileSenderError,
         FileSenderErrorKind::{self},
     },
@@ -220,7 +220,7 @@ mod tests {
 
     use crate::{
         file::file_id::{FileId, build_file_id},
-        packet::file_sender::FileSenderRequest,
+        payload::file_sender::FileSenderRequest,
         session::session_id::{SessionId, build_session_id},
         traits::ByteSerializable,
     };

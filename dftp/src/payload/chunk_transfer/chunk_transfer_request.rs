@@ -2,7 +2,7 @@ use alloc::{boxed::Box, vec::Vec};
 
 use crate::{
     constants::MAX_CHUNK_INDICES_PER_REQUEST,
-    packet::chunk_transfer::{
+    payload::chunk_transfer::{
         ChunkTransferError,
         ChunkTransferErrorKind::{self, RequestTooManyChunkIndices},
     },
@@ -123,7 +123,7 @@ impl ByteSerializable<ChunkTransferRequest, ChunkTransferError> for ChunkTransfe
 mod tests {
     use crate::{
         file::file_id::build_file_id,
-        packet::chunk_transfer::ChunkTransferRequest,
+        payload::chunk_transfer::ChunkTransferRequest,
         session::session_id::{SessionId, build_session_id},
         traits::ByteSerializable,
     };

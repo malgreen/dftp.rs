@@ -2,7 +2,7 @@ use alloc::{boxed::Box, string::String};
 
 use crate::{
     file::file_type::FileType,
-    packet::file_query::{FileQueryError, FileQueryErrorKind, QueryId, build_query_id},
+    payload::file_query::{FileQueryError, FileQueryErrorKind, QueryId, build_query_id},
     traits::ByteSerializable,
 };
 

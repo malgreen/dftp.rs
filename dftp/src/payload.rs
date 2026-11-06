@@ -1,9 +1,14 @@
-use crate::packet::{
+use crate::payload::{
     chunk_transfer::{ChunkTransferRequest, ChunkTransferResponse},
     file_query::{FileQueryRequest, FileQueryResponse},
     file_receiver::FileReceiverRequest,
     file_sender::FileSenderRequest,
 };
+
+pub mod chunk_transfer;
+pub mod file_query;
+pub mod file_receiver;
+pub mod file_sender;
 
 // pub type Payload = [u8];
 

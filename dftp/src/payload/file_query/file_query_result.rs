@@ -5,7 +5,7 @@ use crate::{
         file_id::{FileId, build_file_id},
         file_type::FileType,
     },
-    packet::file_query::{FileQueryError, FileQueryErrorKind},
+    payload::file_query::{FileQueryError, FileQueryErrorKind},
     traits::ByteSerializable,
 };
 

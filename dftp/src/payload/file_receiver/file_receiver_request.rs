@@ -9,7 +9,7 @@ use crate::{
         file_hash_tree::{FileHashTree, H256},
         file_id::FileId,
     },
-    packet::file_receiver::{FileReceiverError, FileReceiverErrorKind},
+    payload::file_receiver::{FileReceiverError, FileReceiverErrorKind},
     session::session_id::SessionId,
     traits::ByteSerializable,
 };
@@ -343,7 +343,7 @@ mod tests {
             file_hash_tree::{H256, build_file_hash_tree},
             file_id::{FileId, build_file_id},
         },
-        packet::file_receiver::FileReceiverRequest,
+        payload::file_receiver::FileReceiverRequest,
         session::session_id::{SessionId, build_session_id},
         traits::ByteSerializable,
     };

@@ -3,7 +3,7 @@ use alloc::{boxed::Box, vec::Vec};
 use crate::{
     constants::MAX_RESULTS,
     file::{file_id::FileId, file_type::FileType},
-    packet::file_query::{
+    payload::file_query::{
         FileQueryError, FileQueryErrorKind, QueryId, file_query_result::FileQueryResult,
     },
     traits::ByteSerializable,
@@ -130,7 +130,7 @@ mod tests {
             file_id::{FileId, build_file_id},
             file_type::FileType,
         },
-        packet::file_query::{
+        payload::file_query::{
             FileQueryErrorKind, FileQueryResponse, FileQueryResult, QueryId, build_query_id,
         },
         traits::ByteSerializable,

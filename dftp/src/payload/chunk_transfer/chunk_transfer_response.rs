@@ -3,7 +3,7 @@ use alloc::vec::Vec;
 
 use crate::{
     constants::MAX_CHUNK_SIZE,
-    packet::chunk_transfer::{
+    payload::chunk_transfer::{
         ChunkTransferError,
         ChunkTransferErrorKind::{self},
     },
@@ -142,7 +142,7 @@ impl ByteSerializable<ChunkTransferResponse, ChunkTransferError> for ChunkTransf
 mod tests {
     use crate::{
         file::{file_chunk::build_file_chunks, file_id::build_file_id},
-        packet::chunk_transfer::ChunkTransferResponse,
+        payload::chunk_transfer::ChunkTransferResponse,
         session::session_id::{SessionId, build_session_id},
         traits::ByteSerializable,
     };
