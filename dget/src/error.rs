@@ -13,6 +13,7 @@ pub enum DgetError {
     PathError(PathErrorKind),
     RegisterError(RegisterErrorKind),
     RegisterCommandError(RegisterCommandErrorKind),
+    ServiceCommandError(ServiceCommandErrorKind),
 }
 
 impl From<io::Error> for DgetError {
@@ -55,4 +56,9 @@ pub enum RegisterErrorKind {
 #[derive(Debug)]
 pub enum PathErrorKind {
     CantGetProjectDirs,
+}
+
+#[derive(Debug)]
+pub enum ServiceCommandErrorKind {
+    UnknownSubCommand,
 }

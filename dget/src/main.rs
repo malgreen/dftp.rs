@@ -1,10 +1,17 @@
 use crate::{
-    commands::register_command::{self, REGISTER_COMMAND_NAME},
+    commands::{
+        register_command::{self, REGISTER_COMMAND_NAME},
+        service_command::ServiceCommand,
+    },
     error::DgetError,
+    traits::CliCommand,
 };
+
 mod commands;
 mod core;
 mod error;
+mod service;
+mod traits;
 
 fn main() {
     let cli = commands::root_command();
@@ -16,6 +23,7 @@ fn main() {
         Some((REGISTER_COMMAND_NAME, matches)) => {
             result = register_command::parse_register_command(matches);
         }
+        Some((ServiceCommand::NAME, matches)) => result = ServiceCommand::parse_command(matches),
         _ => todo!(),
     }
 
@@ -33,6 +41,9 @@ fn main() {
                 println!("Register command error: {register_command_error_kind:?}")
             }
             DgetError::PathError(path_error_kind) => println!("Path error: {path_error_kind:?}"),
+            DgetError::ServiceCommandError(service_command_error_kind) => {
+                println!("Service command error: {service_command_error_kind:?}")
+            }
         },
     }
 }
