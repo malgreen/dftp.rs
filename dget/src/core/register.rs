@@ -8,7 +8,13 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
-use crate::core::paths::get_register_file_path;
+use crate::{
+    core::paths::get_register_file_path,
+    error::{
+        DgetError::{self, DeserializeError, RegisterError},
+        RegisterErrorKind::{self},
+    },
+};
 
 #[derive(Serialize, Deserialize)]
 struct Register {
@@ -17,14 +23,12 @@ struct Register {
 }
 
 impl Register {
-    fn from_register_file_path() -> Result<Register, ()> {
+    fn from_register_file_path() -> Result<Register, DgetError> {
         let Some(register_file_path) = get_register_file_path() else {
-            return Err(());
+            return Err(RegisterError(RegisterErrorKind::InvalidRegisterFilePath));
         };
 
-        let Ok(register_file_exists) = exists(&register_file_path) else {
-            return Err(());
-        };
+        let register_file_exists = exists(&register_file_path)?;
 
         if !register_file_exists {
             Register {
@@ -35,66 +39,51 @@ impl Register {
             .unwrap();
         }
 
-        let Ok(mut register_file) = OpenOptions::new()
+        let mut register_file = OpenOptions::new()
             .read(true)
             .write(false)
             .create(false)
-            .open(register_file_path)
-        else {
-            return Err(());
-        };
+            .open(register_file_path)?;
 
         let mut file_text = String::new();
-        if register_file.read_to_string(&mut file_text).is_err() {
-            return Err(());
-        }
+        register_file.read_to_string(&mut file_text)?;
+
         let deserialization_result: Result<Register, _> = toml::from_str(file_text.as_str());
         match deserialization_result {
             Ok(deserialized_register) => return Ok(deserialized_register),
-            Err(_) => return Err(()),
+            Err(e) => return Err(DeserializeError(e)),
         }
     }
 
-    fn to_register_file_path(&self) -> Result<(), ()> {
+    fn to_register_file_path(&self) -> Result<(), DgetError> {
         let Some(register_file_path) = get_register_file_path() else {
-            return Err(());
+            return Err(RegisterError(RegisterErrorKind::InvalidRegisterFilePath));
         };
 
-        let Ok(register_file_exists) = exists(&register_file_path) else {
-            return Err(());
-        };
-
-        let Ok(mut register_file) = OpenOptions::new()
+        let mut register_file = OpenOptions::new()
             .read(true)
             .write(true)
             .create(true)
-            .open(register_file_path)
-        else {
-            return Err(());
-        };
+            .open(register_file_path)?;
 
-        let _ = register_file
-            .write_all(toml::to_string(&self).unwrap().as_bytes())
-            .unwrap();
+        register_file.write_all(toml::to_string(&self)?.as_bytes())?;
 
         Ok(())
     }
 }
 
-pub fn add_path_to_register(path: &Path) -> Result<(), ()> {
-    let Ok(mut register) = Register::from_register_file_path() else {
-        return Err(());
-    };
+pub fn add_path_to_register(path: &Path) -> Result<(), DgetError> {
+    let mut register = Register::from_register_file_path()?;
 
     if path.is_file() {
         register.files.push(path.to_path_buf());
     } else if path.is_dir() {
         register.directories.push(path.to_path_buf());
     } else {
-        return Err(());
+        return Err(RegisterError(RegisterErrorKind::AddPathIsNotFileOrDir));
     }
 
-    register.to_register_file_path().unwrap();
+    register.to_register_file_path()?;
 
     Ok(())
 }

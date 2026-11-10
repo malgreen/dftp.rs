@@ -1,8 +1,14 @@
 use std::path::Path;
 
-use clap::{Arg, ArgAction, ArgMatches, Command, parser::MatchesError};
+use clap::{Arg, ArgAction, ArgMatches, Command};
 
-use crate::core::register::add_path_to_register;
+use crate::{
+    core::register::add_path_to_register,
+    error::{
+        DgetError::{self, RegisterCommandError},
+        RegisterCommandErrorKind,
+    },
+};
 
 // TODO: separate out into multiple files?
 
@@ -17,10 +23,10 @@ const REMOVE_SUBCOMMAND_SHORT: char = 'r';
 const PATHS_ARG_ID: &str = "path(s)";
 
 // =================== REGISTER ====================
-pub fn parse_register_command(matches: &ArgMatches) -> Result<(), ()> {
+pub fn parse_register_command(matches: &ArgMatches) -> Result<(), DgetError> {
     match matches.subcommand() {
-        Some((ADD_SUBCOMMAND_NAME, matches)) => parse_register_add_subcommand(matches),
-        Some((REMOVE_SUBCOMMAND_NAME, matches)) => parse_register_remove_subcommand(matches),
+        Some((ADD_SUBCOMMAND_NAME, matches)) => parse_register_add_subcommand(matches)?,
+        Some((REMOVE_SUBCOMMAND_NAME, matches)) => parse_register_remove_subcommand(matches)?,
         _ => todo!(),
     }
 
@@ -44,14 +50,15 @@ fn build_register_add_subcommand() -> Command {
         .arg_required_else_help(true)
 }
 
-fn parse_register_add_subcommand(matches: &ArgMatches) {
-    let path_strs = parse_paths_arg(matches).unwrap();
+fn parse_register_add_subcommand(matches: &ArgMatches) -> Result<(), DgetError> {
+    let path_strs = parse_paths_arg(matches)?;
 
     for path_str in path_strs {
         if add_path_to_register(Path::new(path_str)).is_err() {
             println!("add path to register error");
         }
     }
+    Ok(())
 }
 
 // =================== REGISTER::REMOVE ====================
@@ -62,21 +69,22 @@ fn build_register_remove_subcommand() -> Command {
         .arg_required_else_help(true)
 }
 
-fn parse_register_remove_subcommand(matches: &ArgMatches) {
-    let paths = parse_paths_arg(matches).unwrap();
+fn parse_register_remove_subcommand(matches: &ArgMatches) -> Result<(), DgetError> {
+    let paths = parse_paths_arg(matches)?;
 
     for path in paths {
         println!("\n{path}\n");
     }
+
+    Ok(())
 }
 
 // =================== REGISTER::PATHS ====================
-fn parse_paths_arg(matches: &ArgMatches) -> Result<Vec<&str>, ()> {
-    let Ok(paths) = matches.try_get_many::<String>(PATHS_ARG_ID) else {
-        return Err(());
-    };
+fn parse_paths_arg(matches: &ArgMatches) -> Result<Vec<&str>, DgetError> {
+    let paths = matches.try_get_many::<String>(PATHS_ARG_ID)?;
+
     let Some(paths) = paths else {
-        return Err(());
+        return Err(RegisterCommandError(RegisterCommandErrorKind::NoPathsGiven));
     };
 
     Ok(paths.map(|s| s.as_str()).collect())
