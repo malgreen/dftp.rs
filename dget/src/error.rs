@@ -10,7 +10,7 @@ pub enum DgetError {
     ClapError(MatchesError),
     SerializeError(toml::ser::Error),
     DeserializeError(toml::de::Error),
-    // TO BE CONTINUED
+    PathError(PathErrorKind),
     RegisterError(RegisterErrorKind),
     RegisterCommandError(RegisterCommandErrorKind),
 }
@@ -42,10 +42,17 @@ impl From<toml::de::Error> for DgetError {
 #[derive(Debug)]
 pub enum RegisterCommandErrorKind {
     NoPathsGiven,
+    UnicodeError,
+    UnknownSubCommand,
 }
 
 #[derive(Debug)]
 pub enum RegisterErrorKind {
-    InvalidRegisterFilePath,
     AddPathIsNotFileOrDir,
+    RemovePathIsNotInRegister,
+}
+
+#[derive(Debug)]
+pub enum PathErrorKind {
+    CantGetProjectDirs,
 }

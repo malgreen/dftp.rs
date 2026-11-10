@@ -1,12 +1,12 @@
-use std::path::Path;
+use std::path::{self};
 
 use clap::{Arg, ArgAction, ArgMatches, Command};
 
 use crate::{
-    core::register::add_path_to_register,
+    core::register::Register,
     error::{
         DgetError::{self, RegisterCommandError},
-        RegisterCommandErrorKind,
+        RegisterCommandErrorKind::{self, UnicodeError, UnknownSubCommand},
     },
 };
 
@@ -20,6 +20,9 @@ const ADD_SUBCOMMAND_SHORT: char = 'a';
 const REMOVE_SUBCOMMAND_NAME: &str = "remove";
 const REMOVE_SUBCOMMAND_SHORT: char = 'r';
 
+const LIST_SUBCOMMAND_NAME: &str = "list";
+const LIST_SUBCOMMAND_SHORT: &str = "ls";
+
 const PATHS_ARG_ID: &str = "path(s)";
 
 // =================== REGISTER ====================
@@ -27,7 +30,8 @@ pub fn parse_register_command(matches: &ArgMatches) -> Result<(), DgetError> {
     match matches.subcommand() {
         Some((ADD_SUBCOMMAND_NAME, matches)) => parse_register_add_subcommand(matches)?,
         Some((REMOVE_SUBCOMMAND_NAME, matches)) => parse_register_remove_subcommand(matches)?,
-        _ => todo!(),
+        Some((LIST_SUBCOMMAND_NAME, matches)) => parse_register_list_subcommand(matches)?,
+        _ => return Err(RegisterCommandError(UnknownSubCommand)),
     }
 
     Ok(())
@@ -40,6 +44,7 @@ pub fn build_register_command() -> Command {
         .arg_required_else_help(true)
         .subcommand(build_register_add_subcommand())
         .subcommand(build_register_remove_subcommand())
+        .subcommand(build_register_list_subcommand())
 }
 
 // =================== REGISTER::ADD ====================
@@ -54,9 +59,7 @@ fn parse_register_add_subcommand(matches: &ArgMatches) -> Result<(), DgetError> 
     let path_strs = parse_paths_arg(matches)?;
 
     for path_str in path_strs {
-        if add_path_to_register(Path::new(path_str)).is_err() {
-            println!("add path to register error");
-        }
+        Register::add_path_to_register(&path::absolute(path_str)?.to_path_buf())?;
     }
     Ok(())
 }
@@ -70,10 +73,28 @@ fn build_register_remove_subcommand() -> Command {
 }
 
 fn parse_register_remove_subcommand(matches: &ArgMatches) -> Result<(), DgetError> {
-    let paths = parse_paths_arg(matches)?;
+    let path_strs = parse_paths_arg(matches)?;
 
-    for path in paths {
-        println!("\n{path}\n");
+    for path_str in path_strs {
+        Register::remove_path_from_register(&path::absolute(path_str)?.to_path_buf())?;
+    }
+
+    Ok(())
+}
+
+// =================== REGISTER::REMOVE ====================
+fn build_register_list_subcommand() -> Command {
+    Command::new(LIST_SUBCOMMAND_NAME).alias(LIST_SUBCOMMAND_SHORT)
+}
+
+fn parse_register_list_subcommand(_: &ArgMatches) -> Result<(), DgetError> {
+    let register = Register::from_register_file_path()?;
+
+    for file in register.files.into_iter() {
+        let Ok(file_string) = file.into_string() else {
+            return Err(RegisterCommandError(UnicodeError));
+        };
+        println!("{file_string}")
     }
 
     Ok(())

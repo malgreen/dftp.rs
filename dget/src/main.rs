@@ -32,6 +32,7 @@ fn main() {
             DgetError::RegisterCommandError(register_command_error_kind) => {
                 println!("Register command error: {register_command_error_kind:?}")
             }
+            DgetError::PathError(path_error_kind) => println!("Path error: {path_error_kind:?}"),
         },
     }
 }
