@@ -42,7 +42,7 @@ impl Header {
     }
 }
 
-impl ByteSerializable<Header, HeaderError> for Header {
+impl ByteSerializable<Self, HeaderError> for Header {
     fn serialized_size(&self) -> usize {
         size_of::<u8>() + size_of::<u8>() + size_of::<u16>() + size_of::<u32>()
     }

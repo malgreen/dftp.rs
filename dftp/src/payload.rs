@@ -1,8 +1,11 @@
-use crate::payload::{
-    chunk_transfer::{ChunkTransferRequest, ChunkTransferResponse},
-    file_query::{FileQueryRequest, FileQueryResponse},
-    file_receiver::FileReceiverRequest,
-    file_sender::FileSenderRequest,
+use crate::{
+    payload::{
+        chunk_transfer::{ChunkTransferRequest, ChunkTransferResponse},
+        file_query::{FileQueryRequest, FileQueryResponse},
+        file_receiver::FileReceiverRequest,
+        file_sender::FileSenderRequest,
+    },
+    traits::ByteSerializable,
 };
 
 pub mod chunk_transfer;
@@ -39,6 +42,30 @@ pub enum Payload {
     ChunkTransferRequest(ChunkTransferRequest) = 041,
     ChunkTransferResponseOk(ChunkTransferResponse) = 042,
     ChunkTransferResponseDeniedUnknown = 043,
+}
+
+impl Payload {
+    fn from_code(value: u8, buffer: &[u8]) -> Result<Self, ()> {
+        match value {
+            001 => Payload::Ack,
+            002 => Payload::Nack,
+            011 => Payload::FileQueryRequest(
+                FileQueryRequest::deserialize(buffer).map_err(),
+            ),
+            012 => Payload::FileQueryResponseOk(_),
+            013 => Payload::FileQueryResponseDeniedUnknown,
+            014 => Payload::FileQueryResponseDeniedTooManyResults,
+            021 => Payload::FileSenderRequest(_),
+            022 => Payload::FileSenderResponseOk,
+            023 => Payload::FileSenderResponseDeniedUnknown,
+            031 => Payload::FileReceiverRequest(_),
+            032 => Payload::FileReceiverResponseOk,
+            033 => Payload::FileReceiverResponseDeniedUnknown,
+            041 => Payload::ChunkTransferRequest(_),
+            042 => Payload::ChunkTransferResponseOk(_),
+            043 => Payload::ChunkTransferResponseDeniedUnknown,
+        }
+    }
 }
 
 impl From<&Payload> for u8 {

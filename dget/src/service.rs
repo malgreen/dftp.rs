@@ -3,7 +3,6 @@ use std::net::UdpSocket;
 use crate::error::DgetError;
 
 pub struct Service {}
-
 impl Service {
     pub fn run() -> Result<(), DgetError> {
         let udp_socket = UdpSocket::bind("127.0.0.1:34254")?;
