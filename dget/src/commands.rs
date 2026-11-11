@@ -1,5 +1,9 @@
-use crate::{commands::service_command::ServiceCommand, traits::CliCommand};
+use crate::{
+    commands::{query_command::QueryCommand, service_command::ServiceCommand},
+    traits::CliCommand,
+};
 
+pub mod query_command;
 pub mod register_command;
 pub mod service_command;
 
@@ -11,4 +15,5 @@ pub fn root_command() -> clap::Command {
         .arg_required_else_help(true)
         .subcommand(register_command::build_register_command())
         .subcommand(ServiceCommand::build_command())
+        .subcommand(QueryCommand::build_command())
 }

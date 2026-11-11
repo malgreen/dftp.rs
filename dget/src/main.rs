@@ -1,5 +1,6 @@
 use crate::{
     commands::{
+        query_command::QueryCommand,
         register_command::{self, REGISTER_COMMAND_NAME},
         service_command::ServiceCommand,
     },
@@ -24,6 +25,7 @@ fn main() {
             result = register_command::parse_register_command(matches);
         }
         Some((ServiceCommand::NAME, matches)) => result = ServiceCommand::parse_command(matches),
+        Some((QueryCommand::NAME, matches)) => result = QueryCommand::parse_command(matches),
         _ => todo!(),
     }
 
@@ -43,6 +45,33 @@ fn main() {
             DgetError::PathError(path_error_kind) => println!("Path error: {path_error_kind:?}"),
             DgetError::ServiceCommandError(service_command_error_kind) => {
                 println!("Service command error: {service_command_error_kind:?}")
+            }
+            DgetError::QueryCommandError(query_command_error_kind) => {
+                println!("Query command error: {query_command_error_kind:?}")
+            }
+            DgetError::SystemTimeError(system_time_error) => {
+                println!("system_time error: {system_time_error}")
+            }
+            DgetError::FileQueryError(file_query_error) => {
+                println!("Library error (FileQuery): {file_query_error:?}")
+            }
+            DgetError::FileSenderError(file_sender_error) => {
+                println!("Library error (FileSender): {file_sender_error:?}")
+            }
+            DgetError::FileReceiverError(file_receiver_error) => {
+                println!("Library error (FileReceiver): {file_receiver_error:?}")
+            }
+            DgetError::ChunkTransferError(chunk_transfer_error) => {
+                println!("Library error (ChunkTransfer): {chunk_transfer_error:?}")
+            }
+            DgetError::HeaderError(header_error) => {
+                println!("Library error (Header): {header_error:?}")
+            }
+            DgetError::PayloadError(payload_error) => {
+                println!("Library error (Payload): {payload_error:?}")
+            }
+            DgetError::PacketError(packet_error) => {
+                println!("Library error (Packet): {packet_error:?}")
             }
         },
     }
