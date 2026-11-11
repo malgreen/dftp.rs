@@ -28,7 +28,7 @@ pub enum ChunkTransferErrorKind {
     ResponseDeserializationChunkDataMisformed,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ChunkTransferError {
     pub kind: ChunkTransferErrorKind,
 }

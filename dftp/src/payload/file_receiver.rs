@@ -29,7 +29,7 @@ pub enum FileReceiverErrorKind {
     RequestDeserializationFileHashTreeMisformed,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FileReceiverError {
     pub kind: FileReceiverErrorKind,
 }

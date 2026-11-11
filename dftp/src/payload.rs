@@ -1,9 +1,9 @@
 use crate::{
     payload::{
-        chunk_transfer::{ChunkTransferRequest, ChunkTransferResponse},
-        file_query::{FileQueryRequest, FileQueryResponse},
-        file_receiver::FileReceiverRequest,
-        file_sender::FileSenderRequest,
+        chunk_transfer::{ChunkTransferError, ChunkTransferRequest, ChunkTransferResponse},
+        file_query::{FileQueryError, FileQueryRequest, FileQueryResponse},
+        file_receiver::{FileReceiverError, FileReceiverRequest},
+        file_sender::{FileSenderError, FileSenderRequest},
     },
     traits::ByteSerializable,
 };
@@ -13,8 +13,10 @@ pub mod file_query;
 pub mod file_receiver;
 pub mod file_sender;
 
-// pub type Payload = [u8];
-
+// GUIDE FOR ADDING PAYLOAD TYPES:
+//  1. add to enum Payload
+//  2. add to match case in Payload::from_code
+//  3. add to match case in u8::from<Payload> impl
 #[repr(u8)]
 #[derive(Debug)]
 pub enum Payload {
@@ -45,26 +47,25 @@ pub enum Payload {
 }
 
 impl Payload {
-    fn from_code(value: u8, buffer: &[u8]) -> Result<Self, ()> {
-        match value {
+    pub fn from_code(value: u8, buffer: &[u8]) -> Result<Self, PayloadError> {
+        Ok(match value {
             001 => Payload::Ack,
             002 => Payload::Nack,
-            011 => Payload::FileQueryRequest(
-                FileQueryRequest::deserialize(buffer).map_err(),
-            ),
-            012 => Payload::FileQueryResponseOk(_),
+            011 => Payload::FileQueryRequest(FileQueryRequest::deserialize(buffer)?),
+            012 => Payload::FileQueryResponseOk(FileQueryResponse::deserialize(buffer)?),
             013 => Payload::FileQueryResponseDeniedUnknown,
             014 => Payload::FileQueryResponseDeniedTooManyResults,
-            021 => Payload::FileSenderRequest(_),
+            021 => Payload::FileSenderRequest(FileSenderRequest::deserialize(buffer)?),
             022 => Payload::FileSenderResponseOk,
             023 => Payload::FileSenderResponseDeniedUnknown,
-            031 => Payload::FileReceiverRequest(_),
+            031 => Payload::FileReceiverRequest(FileReceiverRequest::deserialize(buffer)?),
             032 => Payload::FileReceiverResponseOk,
             033 => Payload::FileReceiverResponseDeniedUnknown,
-            041 => Payload::ChunkTransferRequest(_),
-            042 => Payload::ChunkTransferResponseOk(_),
+            041 => Payload::ChunkTransferRequest(ChunkTransferRequest::deserialize(buffer)?),
+            042 => Payload::ChunkTransferResponseOk(ChunkTransferResponse::deserialize(buffer)?),
             043 => Payload::ChunkTransferResponseDeniedUnknown,
-        }
+            _ => return Err(PayloadError::UnknownPayloadCode(value)),
+        })
     }
 }
 
@@ -91,5 +92,40 @@ impl From<&Payload> for u8 {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u8)]
+pub enum PayloadError {
+    UnknownPayloadCode(u8),
+    FileQueryError(FileQueryError),
+    FileSenderError(FileSenderError),
+    FileReceiverError(FileReceiverError),
+    ChunkTransferError(ChunkTransferError),
+}
+
+impl From<FileQueryError> for PayloadError {
+    fn from(value: FileQueryError) -> Self {
+        PayloadError::FileQueryError(value)
+    }
+}
+
+impl From<FileSenderError> for PayloadError {
+    fn from(value: FileSenderError) -> Self {
+        PayloadError::FileSenderError(value)
+    }
+}
+
+impl From<FileReceiverError> for PayloadError {
+    fn from(value: FileReceiverError) -> Self {
+        PayloadError::FileReceiverError(value)
+    }
+}
+
+impl From<ChunkTransferError> for PayloadError {
+    fn from(value: ChunkTransferError) -> Self {
+        PayloadError::ChunkTransferError(value)
+    }
+}
+
+// TODO: add tests
 #[cfg(test)]
 mod tests {}

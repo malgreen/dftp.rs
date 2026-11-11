@@ -142,7 +142,7 @@ pub enum HeaderErrorKind {
     DeserializationPayloadChecksumMisformed,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct HeaderError {
     pub kind: HeaderErrorKind,
 }
