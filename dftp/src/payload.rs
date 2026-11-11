@@ -1,4 +1,7 @@
+use crc::Crc;
+
 use crate::{
+    constants::CRC_32_ALGORIHM,
     payload::{
         chunk_transfer::{ChunkTransferError, ChunkTransferRequest, ChunkTransferResponse},
         file_query::{FileQueryError, FileQueryRequest, FileQueryResponse},
@@ -66,6 +69,32 @@ impl Payload {
             043 => Payload::ChunkTransferResponseDeniedUnknown,
             _ => return Err(PayloadError::UnknownPayloadCode(value)),
         })
+    }
+
+    pub fn does_code_imply_content(value: u8) -> Result<bool, PayloadError> {
+        Ok(match value {
+            001 => false,
+            002 => false,
+            011 => true,
+            012 => true,
+            013 => false,
+            014 => false,
+            021 => true,
+            022 => false,
+            023 => false,
+            031 => true,
+            032 => false,
+            033 => false,
+            041 => true,
+            042 => true,
+            043 => false,
+            _ => return Err(PayloadError::UnknownPayloadCode(value)),
+        })
+    }
+
+    pub fn compute_payload_bytes_checksum(payload_buffer: &[u8]) -> u32 {
+        let crc_32 = Crc::<u32>::new(CRC_32_ALGORIHM);
+        crc_32.checksum(payload_buffer)
     }
 }
 

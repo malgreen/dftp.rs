@@ -97,9 +97,67 @@ impl ByteSerializable<Self, PacketError> for Packet {
     }
 
     fn deserialize(buffer: &[u8]) -> Result<Self, PacketError> {
-        let header = Header::deserialize(&buffer[0..size_of::<Header>()])?;
+        let Some(header_bytes) = buffer.get(0..size_of::<Header>()) else {
+            return Err(PacketError {
+                kind: PacketErrorKind::DeserializationBufferSmallerThanHeader,
+            });
+        };
 
-        let payload = Payload::from_code(header.payload_code, &buffer[header.serialized_size()..])?;
+        let expected_header_checksum = header_bytes[0];
+        let actual_header_checksum = Header::compute_header_bytes_checksum(header_bytes)?;
+        if expected_header_checksum != actual_header_checksum {
+            return Err(PacketError {
+                kind: PacketErrorKind::WrongHeaderChecksum(
+                    expected_header_checksum,
+                    actual_header_checksum,
+                ),
+            });
+        }
+
+        let header = Header::deserialize(header_bytes)?;
+
+        let payload_bytes_option = buffer.get(size_of::<Header>()..);
+
+        let payload_bytes = match (
+            Payload::does_code_imply_content(header.payload_code)?,
+            payload_bytes_option.is_some(),
+        ) {
+            (true, true) => payload_bytes_option.unwrap(), // fine
+            (true, false) => {
+                // need payload content but it isn't there
+                return Err(PacketError {
+                    kind: PacketErrorKind::HeaderImpliesContentButPayloadContentMissing,
+                });
+            }
+            (false, true) => {
+                // does not need payload content, but something is there
+                return Err(PacketError {
+                    kind: PacketErrorKind::HeaderDoesNotImplyContentButPayloadContentPresent,
+                });
+            }
+            (false, false) => &[], // fine
+        };
+
+        if payload_bytes.len() != header.payload_length as usize {
+            return Err(PacketError {
+                kind: PacketErrorKind::HeaderWrongPayloadLength(
+                    payload_bytes.len(),
+                    header.payload_length as usize,
+                ),
+            });
+        }
+
+        let actual_payload_checksum = Payload::compute_payload_bytes_checksum(payload_bytes);
+        if header.payload_checksum != actual_payload_checksum {
+            return Err(PacketError {
+                kind: PacketErrorKind::WrongPayloadChecksum(
+                    header.payload_checksum,
+                    actual_payload_checksum,
+                ),
+            });
+        };
+
+        let payload = Payload::from_code(header.payload_code, payload_bytes)?;
 
         Ok(Packet { header, payload })
     }
@@ -109,7 +167,14 @@ impl ByteSerializable<Self, PacketError> for Packet {
 #[repr(u8)]
 pub enum PacketErrorKind {
     Unknown,
+    HeaderChecksumMisformed,
+    WrongHeaderChecksum(u8, u8),
+    WrongPayloadChecksum(u32, u32),
     SerializationBufferWrongLength,
+    DeserializationBufferSmallerThanHeader,
+    HeaderImpliesContentButPayloadContentMissing,
+    HeaderDoesNotImplyContentButPayloadContentPresent,
+    HeaderWrongPayloadLength(usize, usize),
     HeaderError(HeaderError),
     PayloadError(PayloadError),
 }

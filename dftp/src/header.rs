@@ -40,6 +40,28 @@ impl Header {
             payload_checksum,
         }
     }
+
+    pub fn compute_header_bytes_checksum(header_bytes: &[u8]) -> Result<u8, HeaderError> {
+        if header_bytes.len() < size_of::<Header>() {
+            return Err(HeaderError {
+                kind: HeaderErrorKind::HeaderBufferTooSmall,
+            });
+        }
+        let crc_8 = Crc::<u8>::new(CRC_8_ALGORITHM);
+        let mut actual_header_checksum_digest = crc_8.digest();
+        actual_header_checksum_digest.update(&header_bytes[1..2]);
+        actual_header_checksum_digest.update(&header_bytes[2..4]);
+        actual_header_checksum_digest.update(&header_bytes[4..8]);
+        Ok(actual_header_checksum_digest.finalize())
+    }
+
+    pub fn is_header_checksum_correct(header_buffer: &[u8]) -> Result<bool, HeaderError> {
+        let actual_header_checksum = Header::compute_header_bytes_checksum(header_buffer)?;
+
+        let expected_header_checksum = header_buffer[0];
+
+        Ok(expected_header_checksum == actual_header_checksum)
+    }
 }
 
 impl ByteSerializable<Self, HeaderError> for Header {
@@ -77,6 +99,12 @@ impl ByteSerializable<Self, HeaderError> for Header {
 
     fn deserialize(buffer: &[u8]) -> Result<Header, HeaderError> {
         let mut idx = 0;
+
+        if !Header::is_header_checksum_correct(buffer)? {
+            return Err(HeaderError {
+                kind: HeaderErrorKind::WrongHeaderChecksum,
+            });
+        }
 
         let Some(&header_checksum) = buffer.get(idx) else {
             return Err(HeaderError {
@@ -134,6 +162,7 @@ impl ByteSerializable<Self, HeaderError> for Header {
 pub enum HeaderErrorKind {
     WrongHeaderChecksum,
     WrongPayloadChecksum,
+    HeaderBufferTooSmall,
     SerializationBufferWrongLength,
     DeserializationBufferWrongLength,
     DeserializationHeaderChecksumMisformed,
