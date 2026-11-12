@@ -8,3 +8,8 @@ sha2 = "0.11.0"
 log = "0.4.34"
 crc = "3.4.0"
 const-hex = "1.19.3"
+serde = { optional = true, version = "1.0.229", features = ["derive"] }
+
+[features]
+default = ["serde"]
+serde = ["dep:serde"]

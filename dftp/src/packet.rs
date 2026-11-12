@@ -25,39 +25,41 @@ impl Packet {
             Payload::FileReceiverResponseOk => 0,
             Payload::FileReceiverResponseDeniedUnknown => 0,
             Payload::ChunkTransferResponseDeniedUnknown => 0,
-            Payload::FileQueryRequest(file_query_request) => file_query_request.serialized_size(),
+            Payload::FileQueryRequest(file_query_request) => file_query_request.size_in_bytes(),
             Payload::FileQueryResponseOk(file_query_response) => {
-                file_query_response.serialized_size()
+                file_query_response.size_in_bytes()
             }
-            Payload::FileSenderRequest(file_sender_request) => {
-                file_sender_request.serialized_size()
-            }
+            Payload::FileSenderRequest(file_sender_request) => file_sender_request.size_in_bytes(),
             Payload::FileReceiverRequest(file_receiver_request) => {
-                file_receiver_request.serialized_size()
+                file_receiver_request.size_in_bytes()
             }
             Payload::ChunkTransferRequest(chunk_transfer_request) => {
-                chunk_transfer_request.serialized_size()
+                chunk_transfer_request.size_in_bytes()
             }
             Payload::ChunkTransferResponseOk(chunk_transfer_response) => {
-                chunk_transfer_response.serialized_size()
+                chunk_transfer_response.size_in_bytes()
             }
         }
     }
 }
 
 impl ByteSerializable<Self, PacketError> for Packet {
-    fn serialized_size(&self) -> usize {
-        self.header.serialized_size() + self.payload_size()
+    fn size_in_bytes(&self) -> usize {
+        self.header.size_in_bytes() + self.payload_size()
     }
 
-    fn serialize(&self, buffer: &mut [u8]) -> Result<(), PacketError> {
-        if buffer.len() != self.serialized_size() {
+    fn to_bytes_buffer(&self, buffer: &mut [u8]) -> Result<(), PacketError> {
+        if buffer.len() != self.size_in_bytes() {
             return Err(PacketError {
                 kind: PacketErrorKind::SerializationBufferWrongLength,
             });
         }
-        let header_size = self.header.serialized_size();
-        if self.header.serialize(&mut buffer[0..header_size]).is_err() {
+        let header_size = self.header.size_in_bytes();
+        if self
+            .header
+            .to_bytes_buffer(&mut buffer[0..header_size])
+            .is_err()
+        {
             return Err(PacketError {
                 kind: PacketErrorKind::SerializationBufferWrongLength,
             });
@@ -67,28 +69,28 @@ impl ByteSerializable<Self, PacketError> for Packet {
             Payload::Ack => {}
             Payload::Nack => {}
             Payload::FileQueryRequest(file_query_request) => {
-                file_query_request.serialize(&mut buffer[header_size..])?
+                file_query_request.to_bytes_buffer(&mut buffer[header_size..])?
             }
             Payload::FileQueryResponseOk(file_query_response) => {
-                file_query_response.serialize(&mut buffer[header_size..])?
+                file_query_response.to_bytes_buffer(&mut buffer[header_size..])?
             }
             Payload::FileQueryResponseDeniedUnknown => {}
             Payload::FileQueryResponseDeniedTooManyResults => {}
             Payload::FileSenderRequest(file_sender_request) => {
-                file_sender_request.serialize(&mut buffer[header_size..])?
+                file_sender_request.to_bytes_buffer(&mut buffer[header_size..])?
             }
             Payload::FileSenderResponseOk => {}
             Payload::FileSenderResponseDeniedUnknown => {}
             Payload::FileReceiverRequest(file_receiver_request) => {
-                file_receiver_request.serialize(&mut buffer[header_size..])?
+                file_receiver_request.to_bytes_buffer(&mut buffer[header_size..])?
             }
             Payload::FileReceiverResponseOk => {}
             Payload::FileReceiverResponseDeniedUnknown => {}
             Payload::ChunkTransferRequest(chunk_transfer_request) => {
-                chunk_transfer_request.serialize(&mut buffer[header_size..])?
+                chunk_transfer_request.to_bytes_buffer(&mut buffer[header_size..])?
             }
             Payload::ChunkTransferResponseOk(chunk_transfer_response) => {
-                chunk_transfer_response.serialize(&mut buffer[header_size..])?
+                chunk_transfer_response.to_bytes_buffer(&mut buffer[header_size..])?
             }
             Payload::ChunkTransferResponseDeniedUnknown => {}
         };
@@ -96,7 +98,7 @@ impl ByteSerializable<Self, PacketError> for Packet {
         Ok(())
     }
 
-    fn deserialize(buffer: &[u8]) -> Result<Self, PacketError> {
+    fn from_bytes(buffer: &[u8]) -> Result<Self, PacketError> {
         let Some(header_bytes) = buffer.get(0..size_of::<Header>()) else {
             return Err(PacketError {
                 kind: PacketErrorKind::DeserializationBufferSmallerThanHeader,
@@ -114,13 +116,15 @@ impl ByteSerializable<Self, PacketError> for Packet {
             });
         }
 
-        let header = Header::deserialize(header_bytes)?;
+        let header = Header::from_bytes(header_bytes)?;
 
         let payload_bytes_option = buffer.get(size_of::<Header>()..);
 
+        let payload_bytes_len = payload_bytes_option.unwrap_or(&[]).len();
+
         let payload_bytes = match (
             Payload::does_code_imply_content(header.payload_code)?,
-            payload_bytes_option.is_some(),
+            payload_bytes_len > 0,
         ) {
             (true, true) => payload_bytes_option.unwrap(), // fine
             (true, false) => {
@@ -257,8 +261,8 @@ mod tests {
         let file_name = String::from("AnotherFileNameParameter*");
         let request = FileQueryRequest::new(timestamp, file_type, &file_name).unwrap();
 
-        let mut payload_buffer = vec![0u8; request.serialized_size()];
-        assert!(request.serialize(&mut payload_buffer).is_ok());
+        let mut payload_buffer = vec![0u8; request.size_in_bytes()];
+        assert!(request.to_bytes_buffer(&mut payload_buffer).is_ok());
 
         let payload = Payload::FileQueryRequest(request);
 
@@ -266,10 +270,10 @@ mod tests {
 
         let packet = Packet { header, payload };
 
-        let mut packet_buffer = vec![0u8; packet.serialized_size()];
-        assert!(packet.serialize(&mut packet_buffer).is_ok());
+        let mut packet_buffer = vec![0u8; packet.size_in_bytes()];
+        assert!(packet.to_bytes_buffer(&mut packet_buffer).is_ok());
 
-        let deserialized = Packet::deserialize(&packet_buffer).unwrap();
+        let deserialized = Packet::from_bytes(&packet_buffer).unwrap();
 
         assert_eq!(deserialized.header.header_checksum, header.header_checksum);
         assert_eq!(deserialized.header.payload_code, header.payload_code);

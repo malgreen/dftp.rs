@@ -14,7 +14,7 @@ use crate::{
     traits::ByteSerializable,
 };
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct FileReceiverRequest {
     pub session_id: SessionId,
     pub file_id: FileId,
@@ -93,7 +93,7 @@ impl FileReceiverRequest {
 }
 
 impl ByteSerializable<FileReceiverRequest, FileReceiverError> for FileReceiverRequest {
-    fn serialized_size(&self) -> usize {
+    fn size_in_bytes(&self) -> usize {
         size_of::<SessionId>()
             + size_of::<FileId>()
             + size_of::<u16>()
@@ -108,8 +108,8 @@ impl ByteSerializable<FileReceiverRequest, FileReceiverError> for FileReceiverRe
             + (size_of::<H256>() * self.file_hash_tree_length as usize)
     }
 
-    fn serialize(&self, buffer: &mut [u8]) -> Result<(), FileReceiverError> {
-        if buffer.len() != self.serialized_size() {
+    fn to_bytes_buffer(&self, buffer: &mut [u8]) -> Result<(), FileReceiverError> {
+        if buffer.len() != self.size_in_bytes() {
             return Err(FileReceiverError {
                 kind: FileReceiverErrorKind::RequestSerializationBufferWrongLength,
             });
@@ -181,7 +181,7 @@ impl ByteSerializable<FileReceiverRequest, FileReceiverError> for FileReceiverRe
         Ok(())
     }
 
-    fn deserialize(buffer: &[u8]) -> Result<FileReceiverRequest, FileReceiverError> {
+    fn from_bytes(buffer: &[u8]) -> Result<FileReceiverRequest, FileReceiverError> {
         let mut idx = 0;
 
         let mut session_id: SessionId = [0u8; size_of::<SessionId>()];
@@ -439,7 +439,7 @@ mod tests {
             + size_of::<u16>()
             + (size_of::<H256>() * file_hash_tree.len());
 
-        let serialized_size = request.serialized_size();
+        let serialized_size = request.size_in_bytes();
         assert_eq!(serialized_size, size);
     }
 
@@ -476,10 +476,10 @@ mod tests {
         )
         .unwrap();
 
-        let mut buffer = vec![0u8; request.serialized_size()];
-        assert!(request.serialize(&mut buffer).is_ok());
+        let mut buffer = vec![0u8; request.size_in_bytes()];
+        assert!(request.to_bytes_buffer(&mut buffer).is_ok());
 
-        let deserialized = FileReceiverRequest::deserialize(&buffer).unwrap();
+        let deserialized = FileReceiverRequest::from_bytes(&buffer).unwrap();
 
         assert_eq!(deserialized.session_id, session_id);
         assert_eq!(deserialized.file_id, file_id);

@@ -10,7 +10,10 @@ use crate::{
     traits::ByteSerializable,
 };
 
-#[derive(Debug)]
+#[cfg(feature = "serde")]
+use serde::{Deserialize, Serialize};
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(Debug, Clone)]
 pub struct ChunkTransferRequest {
     pub session_id: SessionId,
     pub chunk_indices_length: u16,
@@ -37,14 +40,14 @@ impl ChunkTransferRequest {
 }
 
 impl ByteSerializable<ChunkTransferRequest, ChunkTransferError> for ChunkTransferRequest {
-    fn serialized_size(&self) -> usize {
+    fn size_in_bytes(&self) -> usize {
         size_of::<SessionId>()
             + size_of::<u16>()
             + (size_of::<u64>() * self.chunk_indices_length as usize)
     }
 
-    fn serialize(&self, buffer: &mut [u8]) -> Result<(), ChunkTransferError> {
-        if buffer.len() != self.serialized_size() {
+    fn to_bytes_buffer(&self, buffer: &mut [u8]) -> Result<(), ChunkTransferError> {
+        if buffer.len() != self.size_in_bytes() {
             return Err(ChunkTransferError {
                 kind: ChunkTransferErrorKind::SerializationBufferWrongLength,
             });
@@ -72,7 +75,7 @@ impl ByteSerializable<ChunkTransferRequest, ChunkTransferError> for ChunkTransfe
         Ok(())
     }
 
-    fn deserialize(buffer: &[u8]) -> Result<ChunkTransferRequest, ChunkTransferError> {
+    fn from_bytes(buffer: &[u8]) -> Result<ChunkTransferRequest, ChunkTransferError> {
         let mut idx = 0;
 
         let mut session_id: SessionId = [0u8; size_of::<SessionId>()];
@@ -159,7 +162,7 @@ mod tests {
         let size =
             size_of::<SessionId>() + size_of::<u16>() + (chunk_indices.len() * size_of::<u64>());
 
-        assert_eq!(request.serialized_size(), size);
+        assert_eq!(request.size_in_bytes(), size);
     }
 
     #[test]
@@ -179,11 +182,11 @@ mod tests {
         let chunk_indices = vec![123123u64, 0u64];
 
         let request = ChunkTransferRequest::new(session_id, &chunk_indices).unwrap();
-        let mut buffer = vec![0u8; request.serialized_size()];
+        let mut buffer = vec![0u8; request.size_in_bytes()];
 
-        assert!(request.serialize(&mut buffer).is_ok());
+        assert!(request.to_bytes_buffer(&mut buffer).is_ok());
 
-        let deserialized = ChunkTransferRequest::deserialize(&buffer).unwrap();
+        let deserialized = ChunkTransferRequest::from_bytes(&buffer).unwrap();
 
         assert_eq!(deserialized.session_id, session_id);
         assert_eq!(

@@ -9,6 +9,9 @@ use crate::{
     traits::ByteSerializable,
 };
 
+#[cfg(feature = "serde")]
+use serde::{Deserialize, Serialize};
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(Debug, Clone)]
 pub struct FileQueryResult {
     pub file_id: FileId,
@@ -49,7 +52,7 @@ impl FileQueryResult {
 }
 
 impl ByteSerializable<FileQueryResult, FileQueryError> for FileQueryResult {
-    fn serialized_size(&self) -> usize {
+    fn size_in_bytes(&self) -> usize {
         size_of::<FileId>()
             + size_of::<FileType>()
             + size_of::<u64>()
@@ -57,8 +60,8 @@ impl ByteSerializable<FileQueryResult, FileQueryError> for FileQueryResult {
             + self.file_name.len()
     }
 
-    fn serialize(&self, buffer: &mut [u8]) -> Result<(), FileQueryError> {
-        if buffer.len() < self.serialized_size() {
+    fn to_bytes_buffer(&self, buffer: &mut [u8]) -> Result<(), FileQueryError> {
+        if buffer.len() < self.size_in_bytes() {
             return Err(FileQueryError {
                 kind: FileQueryErrorKind::SerializationBufferTooSmall,
             });
@@ -88,7 +91,7 @@ impl ByteSerializable<FileQueryResult, FileQueryError> for FileQueryResult {
         Ok(())
     }
 
-    fn deserialize(buffer: &[u8]) -> Result<FileQueryResult, FileQueryError> {
+    fn from_bytes(buffer: &[u8]) -> Result<FileQueryResult, FileQueryError> {
         let mut idx: usize = 0;
 
         // file id
@@ -223,7 +226,7 @@ mod tests {
         let result = FileQueryResult::new(file_name, &file_data.as_bytes(), file_type).unwrap();
 
         assert_eq!(
-            result.serialized_size(),
+            result.size_in_bytes(),
             size_of::<FileId>()
                 + size_of::<FileType>()
                 + size_of::<u64>()
@@ -239,8 +242,8 @@ mod tests {
         let file_data = "My file's data is this text.";
         let result = FileQueryResult::new(file_name, &file_data.as_bytes(), file_type).unwrap();
 
-        let mut buffer = vec![0u8; result.serialized_size()];
-        assert!(result.serialize(&mut buffer).is_ok());
+        let mut buffer = vec![0u8; result.size_in_bytes()];
+        assert!(result.to_bytes_buffer(&mut buffer).is_ok());
         let mut idx = 0;
 
         assert_eq!(
@@ -278,7 +281,7 @@ mod tests {
 
         let mut buffer = vec![0u8; 1];
         assert_eq!(
-            result.serialize(&mut buffer).unwrap_err().kind,
+            result.to_bytes_buffer(&mut buffer).unwrap_err().kind,
             FileQueryErrorKind::SerializationBufferTooSmall
         );
     }
@@ -306,7 +309,7 @@ mod tests {
             buffer.push(char as u8);
         }
 
-        let result = FileQueryResult::deserialize(&buffer).unwrap();
+        let result = FileQueryResult::from_bytes(&buffer).unwrap();
         assert_eq!(result.file_id, file_id);
         assert_eq!(result.file_type, file_type);
         assert_eq!(result.file_size, file_size);
@@ -319,7 +322,7 @@ mod tests {
         let buffer: Vec<u8> = vec![0u8, 1u8, 2u8, 3u8];
 
         assert_eq!(
-            FileQueryResult::deserialize(&buffer).unwrap_err().kind,
+            FileQueryResult::from_bytes(&buffer).unwrap_err().kind,
             FileQueryErrorKind::ResultDeserializationFileIdMisformed
         );
     }
@@ -338,7 +341,7 @@ mod tests {
         }
 
         assert_eq!(
-            FileQueryResult::deserialize(&buffer).unwrap_err().kind,
+            FileQueryResult::from_bytes(&buffer).unwrap_err().kind,
             FileQueryErrorKind::ResultDeserializationFileTypeMisformed
         );
     }
@@ -360,7 +363,7 @@ mod tests {
         buffer.push(file_type);
 
         assert_eq!(
-            FileQueryResult::deserialize(&buffer).unwrap_err().kind,
+            FileQueryResult::from_bytes(&buffer).unwrap_err().kind,
             FileQueryErrorKind::ResultFileTypeUnknown
         );
     }
@@ -382,7 +385,7 @@ mod tests {
         buffer.push(file_type as u8);
 
         assert_eq!(
-            FileQueryResult::deserialize(&buffer).unwrap_err().kind,
+            FileQueryResult::from_bytes(&buffer).unwrap_err().kind,
             FileQueryErrorKind::ResultDeserializationFileSizeMisformed
         );
     }
@@ -409,7 +412,7 @@ mod tests {
         }
 
         assert_eq!(
-            FileQueryResult::deserialize(&buffer).unwrap_err().kind,
+            FileQueryResult::from_bytes(&buffer).unwrap_err().kind,
             FileQueryErrorKind::ResultDeserializationFileNameLengthMisformed
         );
     }
@@ -438,7 +441,7 @@ mod tests {
         buffer.push(200);
 
         assert_eq!(
-            FileQueryResult::deserialize(&buffer).unwrap_err().kind,
+            FileQueryResult::from_bytes(&buffer).unwrap_err().kind,
             FileQueryErrorKind::ResultDeserializationBufferWrongLength
         );
     }
@@ -471,7 +474,7 @@ mod tests {
         buffer.append(&mut vec![0x80; file_name.len()]); // continuation bytes only
 
         assert_eq!(
-            FileQueryResult::deserialize(&buffer).unwrap_err().kind,
+            FileQueryResult::from_bytes(&buffer).unwrap_err().kind,
             FileQueryErrorKind::ResultDeserializationFileNameInvalidUtf8
         );
     }

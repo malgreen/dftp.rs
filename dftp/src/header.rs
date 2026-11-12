@@ -65,12 +65,12 @@ impl Header {
 }
 
 impl ByteSerializable<Self, HeaderError> for Header {
-    fn serialized_size(&self) -> usize {
+    fn size_in_bytes(&self) -> usize {
         size_of::<u8>() + size_of::<u8>() + size_of::<u16>() + size_of::<u32>()
     }
 
-    fn serialize(&self, buffer: &mut [u8]) -> Result<(), HeaderError> {
-        if buffer.len() != self.serialized_size() {
+    fn to_bytes_buffer(&self, buffer: &mut [u8]) -> Result<(), HeaderError> {
+        if buffer.len() != self.size_in_bytes() {
             return Err(HeaderError {
                 kind: HeaderErrorKind::SerializationBufferWrongLength,
             });
@@ -97,7 +97,7 @@ impl ByteSerializable<Self, HeaderError> for Header {
         Ok(())
     }
 
-    fn deserialize(buffer: &[u8]) -> Result<Header, HeaderError> {
+    fn from_bytes(buffer: &[u8]) -> Result<Header, HeaderError> {
         let mut idx = 0;
 
         if !Header::is_header_checksum_correct(buffer)? {

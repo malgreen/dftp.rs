@@ -11,7 +11,10 @@ use crate::{
     traits::ByteSerializable,
 };
 
-#[derive(Debug)]
+#[cfg(feature = "serde")]
+use serde::{Deserialize, Serialize};
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(Debug, Clone)]
 pub struct FileSenderRequest {
     pub session_id: SessionId,
     pub file_id: FileId,
@@ -65,7 +68,7 @@ impl FileSenderRequest {
 }
 
 impl ByteSerializable<FileSenderRequest, FileSenderError> for FileSenderRequest {
-    fn serialized_size(&self) -> usize {
+    fn size_in_bytes(&self) -> usize {
         size_of::<SessionId>()
             + size_of::<FileId>()
             + size_of::<u16>()
@@ -75,8 +78,8 @@ impl ByteSerializable<FileSenderRequest, FileSenderError> for FileSenderRequest 
             + (self.receivers_length as usize * size_of::<u128>())
     }
 
-    fn serialize(&self, buffer: &mut [u8]) -> Result<(), FileSenderError> {
-        if buffer.len() != self.serialized_size() {
+    fn to_bytes_buffer(&self, buffer: &mut [u8]) -> Result<(), FileSenderError> {
+        if buffer.len() != self.size_in_bytes() {
             return Err(FileSenderError {
                 kind: FileSenderErrorKind::RequestSerializationBufferWrongLength,
             });
@@ -122,7 +125,7 @@ impl ByteSerializable<FileSenderRequest, FileSenderError> for FileSenderRequest 
         Ok(())
     }
 
-    fn deserialize(buffer: &[u8]) -> Result<FileSenderRequest, FileSenderError> {
+    fn from_bytes(buffer: &[u8]) -> Result<FileSenderRequest, FileSenderError> {
         let mut idx = 0;
 
         let mut session_id: SessionId = [0u8; size_of::<SessionId>()];
@@ -268,7 +271,7 @@ mod tests {
         let request =
             FileSenderRequest::new(session_id, file_id, chunk_size, &senders, &receivers).unwrap();
         assert_eq!(
-            request.serialized_size(),
+            request.size_in_bytes(),
             size_of::<SessionId>()
                 + size_of::<FileId>()
                 + size_of::<u16>()
@@ -296,8 +299,8 @@ mod tests {
         let request =
             FileSenderRequest::new(session_id, file_id, chunk_size, &senders, &receivers).unwrap();
 
-        let mut buffer = vec![0u8; request.serialized_size()];
-        request.serialize(&mut buffer).unwrap();
+        let mut buffer = vec![0u8; request.size_in_bytes()];
+        request.to_bytes_buffer(&mut buffer).unwrap();
         let mut idx = 0;
 
         assert_eq!(buffer[idx..idx + size_of::<SessionId>()], session_id);
@@ -375,7 +378,7 @@ mod tests {
             }
         }
 
-        let deserialized = FileSenderRequest::deserialize(&buffer).unwrap();
+        let deserialized = FileSenderRequest::from_bytes(&buffer).unwrap();
 
         assert_eq!(deserialized.session_id, session_id);
         assert_eq!(deserialized.file_id, file_id);
@@ -409,10 +412,10 @@ mod tests {
         let request =
             FileSenderRequest::new(session_id, file_id, chunk_size, &senders, &receivers).unwrap();
 
-        let mut buffer = vec![0u8; request.serialized_size()];
-        request.serialize(&mut buffer).unwrap();
+        let mut buffer = vec![0u8; request.size_in_bytes()];
+        request.to_bytes_buffer(&mut buffer).unwrap();
 
-        let deserialized = FileSenderRequest::deserialize(&buffer).unwrap();
+        let deserialized = FileSenderRequest::from_bytes(&buffer).unwrap();
 
         assert_eq!(request.session_id, deserialized.session_id);
         assert_eq!(request.file_id, deserialized.file_id);
