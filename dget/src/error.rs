@@ -1,4 +1,4 @@
-use std::{io, time::SystemTimeError};
+use std::{io, net::AddrParseError, time::SystemTimeError};
 
 use clap::parser::MatchesError;
 use dftp::{
@@ -31,6 +31,7 @@ pub enum DgetError {
     HeaderError(HeaderError),
     PayloadError(PayloadError),
     PacketError(PacketError),
+    AddrParseError(AddrParseError),
 }
 
 // TODO: is there an easier/cleaner way to do this?
@@ -103,6 +104,12 @@ impl From<PayloadError> for DgetError {
 impl From<PacketError> for DgetError {
     fn from(value: PacketError) -> Self {
         DgetError::PacketError(value)
+    }
+}
+
+impl From<AddrParseError> for DgetError {
+    fn from(value: AddrParseError) -> Self {
+        DgetError::AddrParseError(value)
     }
 }
 

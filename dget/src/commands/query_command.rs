@@ -87,8 +87,10 @@ impl CliCommand for QueryCommand {
         let file_name_arg = Self::parse_file_name_arg(matches)?;
         let file_type_arg = Self::parse_file_type_arg(matches)?;
 
-        Query::send_file_query_request(ip_arg, file_name_arg, file_type_arg)?;
+        let mut query = Query::new(&ip_arg, &file_name_arg, file_type_arg)?;
 
+        query.waiting_to_request = true;
+        query.to_file()?;
         Ok(())
     }
 }

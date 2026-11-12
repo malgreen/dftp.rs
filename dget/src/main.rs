@@ -73,6 +73,9 @@ fn main() {
             DgetError::PacketError(packet_error) => {
                 println!("Library error (Packet): {packet_error:?}")
             }
+            DgetError::AddrParseError(addr_parse_error) => {
+                println!("IP Address parse error: {addr_parse_error:?}")
+            }
         },
     }
 }

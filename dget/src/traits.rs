@@ -1,5 +1,3 @@
-use clap::ArgMatches;
-
 use crate::error::DgetError;
 
 pub trait CliCommand {

@@ -8,7 +8,7 @@ use std::{
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    core::paths::get_register_file_path,
+    core::paths::Paths,
     error::{
         DgetError::{self, DeserializeError, RegisterError},
         RegisterErrorKind::{self},
@@ -28,9 +28,9 @@ impl Register {
     }
 
     pub fn from_register_file_path() -> Result<Self, DgetError> {
-        let register_file_path = get_register_file_path()?;
+        let paths = Paths::new()?;
 
-        let register_file_exists = exists(&register_file_path)?;
+        let register_file_exists = exists(&paths.register_file_path)?;
 
         if !register_file_exists {
             Register::new().to_register_file_path()?;
@@ -40,7 +40,7 @@ impl Register {
             .read(true)
             .write(false)
             .create(false)
-            .open(register_file_path)?;
+            .open(paths.register_file_path)?;
 
         let mut file_text = String::new();
 
@@ -56,13 +56,13 @@ impl Register {
     }
 
     fn to_register_file_path(&self) -> Result<(), DgetError> {
-        let register_file_path = get_register_file_path()?;
+        let paths = Paths::new()?;
 
         let mut register_file = OpenOptions::new()
             .read(true)
             .write(true)
             .create(true)
-            .open(register_file_path)?;
+            .open(paths.register_file_path)?;
 
         let toml_string = toml::to_string(&self)?;
 

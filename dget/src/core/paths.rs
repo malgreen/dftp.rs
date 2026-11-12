@@ -1,4 +1,7 @@
-use std::{fs, path::PathBuf};
+use std::{
+    fs,
+    path::PathBuf,
+};
 
 use directories::ProjectDirs;
 
@@ -7,16 +10,28 @@ use crate::error::{
     PathErrorKind,
 };
 
-pub fn get_register_file_path() -> Result<PathBuf, DgetError> {
-    let Some(project_dirs) = build_project_dirs() else {
-        return Err(PathError(PathErrorKind::CantGetProjectDirs));
-    };
-
-    fs::create_dir_all(project_dirs.data_dir())?;
-
-    Ok(project_dirs.data_dir().join("register.toml"))
+pub struct Paths {
+    pub project_dirs: ProjectDirs,
+    pub register_file_path: PathBuf,
+    pub query_dir_path: PathBuf,
 }
 
-fn build_project_dirs() -> Option<ProjectDirs> {
-    ProjectDirs::from("org", "", env!("CARGO_PKG_NAME"))
+impl Paths {
+    pub fn new() -> Result<Self, DgetError> {
+        let Some(project_dirs) = ProjectDirs::from("org", "", env!("CARGO_PKG_NAME")) else {
+            return Err(PathError(PathErrorKind::CantGetProjectDirs));
+        };
+
+        let register_file_path = project_dirs.data_dir().join("register.toml");
+        let query_dir_path = project_dirs.data_dir().join("query");
+
+        fs::create_dir_all(project_dirs.data_dir())?;
+        fs::create_dir_all(&query_dir_path)?;
+
+        Ok(Paths {
+            project_dirs,
+            register_file_path,
+            query_dir_path,
+        })
+    }
 }
