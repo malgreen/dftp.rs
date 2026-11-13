@@ -12,3 +12,4 @@ serde = { version = "1.0.229", features = ["derive"] }
 notify = "8.2.2"
 notify-debouncer-mini = "0.7.0"
 const-hex = "1.19.3"
+fuzzy-matcher = "0.3.7"

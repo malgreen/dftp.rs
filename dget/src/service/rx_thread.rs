@@ -32,6 +32,8 @@ impl RxThread {
             ack_packet.to_bytes_buffer(&mut ack_buffer)?;
             udp_socket.send_to(&ack_buffer, origin)?;
 
+            // HANDLE PAYLOAD, i.e. MATCH PAYLOAD CODE
+
             println!("{}", packet.header.header_checksum);
             println!("{}", packet.header.payload_checksum);
             println!("{}", packet.header.payload_code);

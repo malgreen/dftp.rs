@@ -94,9 +94,10 @@ impl TxThread {
         if query.waiting_to_request {
             let payload = Payload::FileQueryRequest(query.request.clone());
             if let Err(e) = send_payload_wait_for_ack(payload, &query.peer_ip_address) {
-                println!("Query Send Error: {e:?}");
+                println!("Query Request Error: {e:?}");
                 return;
             }
+
             query.waiting_to_request = false;
             query.waiting_for_response = true;
             if let Err(e) = query.to_file() {
@@ -104,7 +105,26 @@ impl TxThread {
                 return;
             }
         } else if query.waiting_to_respond {
-            // send response
+            let response = match query.build_response() {
+                Ok(r) => r,
+                Err(e) => {
+                    println!("Query Response Error: {e:?}");
+                    return;
+                }
+            };
+
+            let payload = Payload::FileQueryResponseOk(response.clone());
+            if let Err(e) = send_payload_wait_for_ack(payload, &query.peer_ip_address) {
+                println!("Query Respond Error: {e:?}");
+                return;
+            }
+
+            query.response = Some(response);
+            query.waiting_to_respond = false;
+            if let Err(e) = query.to_file() {
+                println!("Query Serialization Error: {e:?}");
+                return;
+            }
         }
     }
 }

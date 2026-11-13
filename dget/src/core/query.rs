@@ -9,12 +9,13 @@ use std::{
 
 use dftp::{
     file::file_type::FileType,
-    payload::file_query::{FileQueryRequest, FileQueryResponse},
+    payload::file_query::{FileQueryRequest, FileQueryResponse, FileQueryResult},
 };
+use fuzzy_matcher::{FuzzyMatcher, skim::SkimMatcherV2};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    core::paths::Paths,
+    core::{paths::Paths, register::Register},
     error::DgetError::{self, DeserializeError},
 };
 
@@ -46,6 +47,78 @@ impl Query {
             response: None,
         })
     }
+
+    pub fn build_response(&self) -> Result<FileQueryResponse, DgetError> {
+        let register = Register::from_register_file_path()?;
+        let mut results: Vec<FileQueryResult> = vec![];
+
+        let skim_matcher = SkimMatcherV2::default();
+
+        for file_path in register.files.iter() {
+            if !file_path.is_file() {
+                println!("WARN: {:?} is not a file", file_path);
+                continue;
+            }
+            let Some(file_name_os_str) = file_path.file_name() else {
+                println!("WARN: {:?} does not have a file name", file_path);
+                continue;
+            };
+            let Some(file_name_str) = file_name_os_str.to_str() else {
+                println!("WARN: {:?} contains invalid unicode", file_name_os_str);
+                continue;
+            };
+
+            let mut is_match = false;
+
+            if skim_matcher
+                .fuzzy_match(file_name_str, &self.request.file_name)
+                .is_some()
+            {
+                is_match = true;
+            }
+
+            let file_type = FileType::from_file_extension(
+                file_path
+                    .extension()
+                    .unwrap_or_default()
+                    .to_str()
+                    .unwrap_or_default(),
+            );
+
+            if file_type == self.request.file_type {
+                is_match = true;
+            }
+
+            if is_match {
+                let mut file = OpenOptions::new()
+                    .read(true)
+                    .write(false)
+                    .create(false)
+                    .open(file_path)?;
+
+                let mut file_bytes = vec![];
+
+                file.lock()?;
+                file.read_exact(&mut file_bytes)?;
+                file.unlock()?;
+
+                let file_type = FileType::from_file_extension(
+                    file_path
+                        .extension()
+                        .unwrap_or_default()
+                        .to_str()
+                        .unwrap_or_default(),
+                );
+
+                let result = FileQueryResult::new(file_name_str, &file_bytes, file_type)?;
+
+                results.push(result);
+            }
+        }
+
+        Ok(FileQueryResponse::new(self.request.query_id, &results)?)
+    }
+
     // TODO: from_file_path and to_file_path should be able to be generic functions for any T that impls Serialize, Deserialize
     pub fn from_file_path(file_path: &Path) -> Result<Self, DgetError> {
         let mut file = OpenOptions::new()

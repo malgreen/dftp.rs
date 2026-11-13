@@ -1,15 +1,15 @@
+(A) respond to file query somehow (check in Rx thread => if waiting_to_respond)
+(A) react to incoming packets in RxThread (more than just sending ACK/NACK)
+(B) use logging instead of println!
+(C) use size_of_val() instead of size_of::<type>()?
 
-- use size_of_val() instead of size_of::<type>()?
-
-
-- add dget CLI with clap
 
 dget commands:
 
 dget service {install, start, stop, uninstall}
 dget register {add, remove} "path to file or dir"
 dget query "*regex string*" --from "ip.ip.ip.ip"
-dget download "file id" --from ["ip.ip.ip.ip", "ip.ip.ip.ip"] --to ["ip.ip.ip.ip"] 
-dget upload "file id" --from ["ip.ip.ip.ip"] --to ["ip.ip.ip.ip", "ip.ip.ip.ip"] 
+dget download --id "file id" --from ["ip.ip.ip.ip", "ip.ip.ip.ip"] --to ["ip.ip.ip.ip"] 
+dget upload --id "file id" --from ["ip.ip.ip.ip"] --to ["ip.ip.ip.ip", "ip.ip.ip.ip"] 
 
 dget --service install (dget s install)
