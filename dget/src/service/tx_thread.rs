@@ -83,6 +83,7 @@ impl TxThread {
     }
 
     fn check_query_file(query_file_path: &Path) {
+        println!("checking query file: {query_file_path:?}");
         let mut query = match Query::from_file_path(query_file_path) {
             Ok(q) => q,
             Err(e) => {
@@ -93,6 +94,7 @@ impl TxThread {
 
         if query.waiting_to_request {
             let payload = Payload::FileQueryRequest(query.request.clone());
+            println!("sending FileQueryRequest to {}", query.peer_ip_address);
             if let Err(e) = send_payload_wait_for_ack(payload, &query.peer_ip_address) {
                 println!("Query Request Error: {e:?}");
                 return;
@@ -114,6 +116,7 @@ impl TxThread {
             };
 
             let payload = Payload::FileQueryResponseOk(response.clone());
+            println!("sending FileQueryResponse to {}", query.peer_ip_address);
             if let Err(e) = send_payload_wait_for_ack(payload, &query.peer_ip_address) {
                 println!("Query Respond Error: {e:?}");
                 return;

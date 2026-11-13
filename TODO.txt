@@ -1,5 +1,4 @@
-(A) respond to file query somehow (check in Rx thread => if waiting_to_respond)
-(A) react to incoming packets in RxThread (more than just sending ACK/NACK)
+(A) CLI: query: watch file system to gather results
 (B) use logging instead of println!
 (C) use size_of_val() instead of size_of::<type>()?
 
@@ -12,4 +11,4 @@ dget query "*regex string*" --from "ip.ip.ip.ip"
 dget download --id "file id" --from ["ip.ip.ip.ip", "ip.ip.ip.ip"] --to ["ip.ip.ip.ip"] 
 dget upload --id "file id" --from ["ip.ip.ip.ip"] --to ["ip.ip.ip.ip", "ip.ip.ip.ip"] 
 
-dget --service install (dget s install)
+dget service install (dget s install)

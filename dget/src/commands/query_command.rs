@@ -91,6 +91,7 @@ impl CliCommand for QueryCommand {
 
         query.waiting_to_request = true;
         query.to_file()?;
+        // TODO: watch file for changes and show when result is there
         Ok(())
     }
 }

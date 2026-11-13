@@ -9,7 +9,7 @@ use std::{
 
 use dftp::{
     file::file_type::FileType,
-    payload::file_query::{FileQueryRequest, FileQueryResponse, FileQueryResult},
+    payload::file_query::{FileQueryRequest, FileQueryResponse, FileQueryResult, QueryId},
 };
 use fuzzy_matcher::{FuzzyMatcher, skim::SkimMatcherV2};
 use serde::{Deserialize, Serialize};
@@ -119,6 +119,21 @@ impl Query {
         Ok(FileQueryResponse::new(self.request.query_id, &results)?)
     }
 
+    pub fn from_file_query_request(
+        peer_ip_address_string: &str,
+        request: &FileQueryRequest,
+    ) -> Result<Self, DgetError> {
+        let peer_ip_address = IpAddr::from_str(peer_ip_address_string)?;
+        Ok(Self {
+            peer_ip_address,
+            waiting_to_request: false,
+            waiting_to_respond: false,
+            waiting_for_response: false,
+            request: request.clone(),
+            response: None,
+        })
+    }
+
     // TODO: from_file_path and to_file_path should be able to be generic functions for any T that impls Serialize, Deserialize
     pub fn from_file_path(file_path: &Path) -> Result<Self, DgetError> {
         let mut file = OpenOptions::new()
@@ -140,13 +155,13 @@ impl Query {
     }
 
     pub fn to_file(&self) -> Result<(), DgetError> {
-        self.to_file_path(&self.get_file_path_from_query_id()?)?;
+        self.to_file_path(&Self::get_file_path_from_query_id(self.request.query_id)?)?;
         Ok(())
     }
 
-    pub fn get_file_path_from_query_id(&self) -> Result<PathBuf, DgetError> {
+    pub fn get_file_path_from_query_id(query_id: QueryId) -> Result<PathBuf, DgetError> {
         let paths = Paths::new()?;
-        let query_id_as_string = const_hex::encode(self.request.query_id);
+        let query_id_as_string = const_hex::encode(query_id);
         let file_path = paths
             .query_dir_path
             .join(format!("{query_id_as_string}.toml"));
