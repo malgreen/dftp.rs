@@ -2,7 +2,7 @@ use std::{
     fs::read_dir,
     net::{IpAddr, SocketAddr, UdpSocket},
     path::Path,
-    sync::mpsc::channel,
+    sync::mpsc::{self},
     time::Duration,
 };
 
@@ -29,17 +29,17 @@ impl TxThread {
             return;
         };
 
-        let (tx, rx) = channel();
-
-        let mut debouncer = new_debouncer(Duration::from_millis(100), tx).expect("asd");
-
         println!("checking dirs...");
-        Self::check_query_dir(&paths.query_dir_path);
+        Self::on_query_dir_event(&paths.query_dir_path);
+
+        let (tx, rx) = mpsc::channel();
+
+        let mut debouncer = new_debouncer(Duration::from_millis(50), tx).expect("asd"); // TODO
 
         debouncer
             .watcher()
             .watch(paths.project_dirs.data_dir(), RecursiveMode::Recursive)
-            .expect("msg");
+            .expect("msg"); // TODO
 
         println!("watching: {:?}", paths.project_dirs.data_dir());
 
@@ -51,7 +51,7 @@ impl TxThread {
                         match event.path.parent() {
                             Some(parent) => match parent {
                                 _ if parent == &paths.query_dir_path => {
-                                    Self::check_query_file(&event.path)
+                                    Self::on_query_file_event(&event.path)
                                 }
                                 _ => {}
                             },
@@ -61,12 +61,12 @@ impl TxThread {
                         }
                     }
                 }
-                Err(error) => println!("{error}"),
+                Err(_error) => todo!(),
             }
         }
     }
 
-    fn check_query_dir(query_dir_path: &Path) {
+    fn on_query_dir_event(query_dir_path: &Path) {
         let Ok(files) = read_dir(query_dir_path) else {
             println!("oops");
             return;
@@ -78,11 +78,12 @@ impl TxThread {
                 continue;
             };
 
-            Self::check_query_file(&file.path());
+            Self::on_query_file_event(&file.path());
         }
     }
 
-    fn check_query_file(query_file_path: &Path) {
+    fn on_query_file_event(query_file_path: &Path) {
+        // TODO: consider returning Result<(), DgetError> and get caller to handle errors
         println!("checking query file: {query_file_path:?}");
         let mut query = match Query::from_file_path(query_file_path) {
             Ok(q) => q,

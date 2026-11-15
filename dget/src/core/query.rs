@@ -155,18 +155,22 @@ impl Query {
     }
 
     pub fn to_file(&self) -> Result<(), DgetError> {
-        self.to_file_path(&Self::get_file_path_from_query_id(self.request.query_id)?)?;
+        self.to_file_path(&Self::get_file_path_from_query_id(&self.request.query_id)?)?;
         Ok(())
     }
 
-    pub fn get_file_path_from_query_id(query_id: QueryId) -> Result<PathBuf, DgetError> {
+    pub fn get_file_path_from_query_id(query_id: &QueryId) -> Result<PathBuf, DgetError> {
         let paths = Paths::new()?;
-        let query_id_as_string = const_hex::encode(query_id);
         let file_path = paths
             .query_dir_path
-            .join(format!("{query_id_as_string}.toml"));
+            .join(Self::get_file_name_from_query_id(query_id));
 
         Ok(file_path)
+    }
+
+    pub fn get_file_name_from_query_id(query_id: &QueryId) -> String {
+        let query_id_as_string = const_hex::encode(query_id);
+        format!("{query_id_as_string}.toml")
     }
 
     pub fn to_file_path(&self, file_path: &Path) -> Result<(), DgetError> {
@@ -175,6 +179,7 @@ impl Query {
             .write(true)
             .create(true)
             .open(file_path)?;
+
         let toml_string = toml::to_string(&self)?;
 
         file.lock()?;

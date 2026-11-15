@@ -1,9 +1,20 @@
+use std::{
+    sync::mpsc::{self},
+    thread::{self},
+    time::Duration,
+};
+
 use clap::{Arg, ArgMatches, Command};
 use dftp::file::file_type::FileType;
+use notify::RecursiveMode;
+use notify_debouncer_mini::new_debouncer;
 
 use crate::{
     core::query::Query,
-    error::{DgetError, QueryCommandErrorKind},
+    error::{
+        DgetError::{self},
+        QueryCommandErrorKind,
+    },
     traits::CliCommand,
 };
 
@@ -91,7 +102,72 @@ impl CliCommand for QueryCommand {
 
         query.waiting_to_request = true;
         query.to_file()?;
-        // TODO: watch file for changes and show when result is there
+
+        let (tx, rx) = mpsc::channel();
+
+        let mut debouncer = new_debouncer(Duration::from_millis(100), tx).expect("asd"); // TODO
+
+        let query_file_path = Query::get_file_path_from_query_id(&query.request.query_id)?;
+
+        debouncer
+            .watcher()
+            .watch(&query_file_path, RecursiveMode::Recursive)
+            .expect("msg"); // TODO
+
+        let mut done = false;
+        let mut sent_request = !query.waiting_to_request;
+        // let spinner = "|";
+        while !done {
+            let msg = if !sent_request {
+                "\rSending request..."
+            } else {
+                "\rWaiting for response..."
+            };
+            print!("{msg}");
+
+            match rx.try_recv() {
+                Ok(events) => {
+                    let events = events.unwrap(); // TODO
+                    for event in events {
+                        let Some(file_name_str) =
+                            event.path.file_name().unwrap_or_default().to_str()
+                        else {
+                            // TODO
+                            println!(
+                                "WARN: {:?} contains invalid unicode",
+                                event.path.file_name()
+                            );
+                            continue;
+                        };
+                        if file_name_str
+                            != Query::get_file_name_from_query_id(&query.request.query_id).as_str()
+                        {
+                            println!(
+                                "WARN: {:?} is not {:?}",
+                                event.path.file_name(),
+                                file_name_str
+                            );
+                            continue;
+                        }
+                        let deserialized_query = Query::from_file_path(&event.path)?;
+                        sent_request = !deserialized_query.waiting_to_request;
+                        if !query.waiting_for_response
+                            && let Some(response) = deserialized_query.response
+                        {
+                            println!("\n{response:?}");
+                            done = true;
+                        }
+                    }
+                }
+                Err(err) => match err {
+                    std::sync::mpsc::TryRecvError::Empty => {
+                        thread::sleep(Duration::from_millis(50));
+                    }
+                    std::sync::mpsc::TryRecvError::Disconnected => todo!(),
+                },
+            }
+        }
+
         Ok(())
     }
 }

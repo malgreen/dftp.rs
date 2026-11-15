@@ -1,4 +1,8 @@
-use std::net::{IpAddr, UdpSocket};
+use std::{
+    net::{IpAddr, UdpSocket},
+    thread,
+    time::Duration,
+};
 
 use dftp::{
     header::Header,
@@ -25,8 +29,15 @@ impl RxThread {
                 String::from_utf8_lossy(&udp_buffer)
             );
 
+            // TODO: clean up some duplicate code
             let packet = match Packet::from_bytes(&udp_buffer[0..length]) {
-                Ok(packet) => packet,
+                Ok(packet) => {
+                    let ack_packet = Self::build_ack_or_nack_packet(false);
+                    let mut ack_buffer = vec![0u8; ack_packet.size_in_bytes()];
+                    ack_packet.to_bytes_buffer(&mut ack_buffer)?;
+                    udp_socket.send_to(&ack_buffer, origin)?;
+                    packet
+                }
                 Err(e) => {
                     let nack_packet = Self::build_ack_or_nack_packet(true);
                     let mut nack_buffer = vec![0u8; nack_packet.size_in_bytes()];
@@ -37,25 +48,25 @@ impl RxThread {
                 }
             };
 
-            let ack_packet = Self::build_ack_or_nack_packet(false);
-            let mut ack_buffer = vec![0u8; ack_packet.size_in_bytes()];
-            ack_packet.to_bytes_buffer(&mut ack_buffer)?;
-            udp_socket.send_to(&ack_buffer, origin)?;
-
             // HANDLE PAYLOAD, i.e. MATCH PAYLOAD CODE
+            if origin.ip().is_loopback() {
+                // NOTE: to avoid Tx/Rx race condition
+                thread::sleep(Duration::from_secs(1));
+            }
             println!("{}", packet.header.header_checksum);
             println!("{}", packet.header.payload_checksum);
             println!("{}", packet.header.payload_code);
             println!("{}", packet.header.payload_length);
             println!("|-> received {:?} from {}", packet.payload, origin);
+            // TODO: let result = match {...} and handle error after
             match packet.payload {
                 Payload::Ack => todo!(),
                 Payload::Nack => todo!(),
                 Payload::FileQueryRequest(file_query_request) => {
-                    Self::handle_file_query_request(origin.ip(), &file_query_request);
+                    Self::recv_file_query_request(origin.ip(), &file_query_request);
                 }
                 Payload::FileQueryResponseOk(file_query_response) => {
-                    Self::handle_file_query_response_ok(origin.ip(), &file_query_response);
+                    Self::recv_file_query_response_ok(origin.ip(), &file_query_response);
                 }
                 Payload::FileQueryResponseDeniedUnknown => todo!(),
                 Payload::FileQueryResponseDeniedTooManyResults => todo!(),
@@ -85,11 +96,11 @@ impl RxThread {
         Packet { header, payload }
     }
 
-    fn handle_file_query_request(origin_ip_addr: IpAddr, request: &FileQueryRequest) {
-        let query_file_path = match Query::get_file_path_from_query_id(request.query_id) {
+    fn recv_file_query_request(origin_ip_addr: IpAddr, request: &FileQueryRequest) {
+        let query_file_path = match Query::get_file_path_from_query_id(&request.query_id) {
             Ok(p) => p,
             Err(e) => {
-                println!("ERR: handle_file_query_request -- get_file_path_from_query_id: {e:?}");
+                println!("ERR: recv_file_query_request -- get_file_path_from_query_id: {e:?}");
                 return;
             }
         };
@@ -101,17 +112,21 @@ impl RxThread {
                     std::io::ErrorKind::NotFound => None,
                     _ => {
                         println!(
-                            "ERR: handle_file_query_request -- from_file_path -- I/O error: {e:?}"
+                            "ERR: recv_file_query_request -- from_file_path -- I/O error: {e:?}"
                         );
                         return;
                     }
                 },
                 _ => {
-                    println!("ERR: handle_file_query_request -- from_file_path: {e:?}");
+                    println!("ERR: recv_file_query_request -- from_file_path: {e:?}");
                     return;
                 }
             },
         };
+
+        // let mut query = existing_query.unwrap_or_else(|| {
+        //     Query::from_file_query_request(origin_ip_addr.to_string().as_str(), request)?
+        // });
 
         let mut query = match existing_query {
             Some(q) => q,
@@ -121,9 +136,7 @@ impl RxThread {
                 match new_query {
                     Ok(nq) => nq,
                     Err(e) => {
-                        println!(
-                            "ERR: handle_file_query_request -- from_file_query_request: {e:?}"
-                        );
+                        println!("ERR: recv_file_query_request -- from_file_query_request: {e:?}");
                         return;
                     }
                 }
@@ -132,15 +145,19 @@ impl RxThread {
 
         query.waiting_to_request = false;
         query.waiting_to_respond = true;
-        println!("setting waiting_to_respond = true");
         if let Err(e) = query.to_file() {
-            println!("ERR: handle_file_query_request -- to_file: {e:?}");
+            println!("ERR: recv_file_query_request -- to_file: {e:?}");
             return;
         }
     }
 
-    fn handle_file_query_response_ok(origin_ip_addr: IpAddr, response: &FileQueryResponse) {
+    fn recv_file_query_response_ok(origin_ip_addr: IpAddr, response: &FileQueryResponse) {
+        // TODO: don't unwrap
         println!("handle file query response ok from {origin_ip_addr}");
-        // TODO: serialize response to query file
+        let query_file_path = Query::get_file_path_from_query_id(&response.query_id).unwrap();
+        let mut query = Query::from_file_path(&query_file_path).unwrap();
+        query.response = Some(response.to_owned());
+        query.waiting_for_response = false;
+        query.to_file().unwrap();
     }
 }
