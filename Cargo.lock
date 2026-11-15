@@ -178,7 +178,6 @@ version = "0.1.0"
 dependencies = [
  "const-hex",
  "crc",
- "log",
  "serde",
  "sha2",
 ]

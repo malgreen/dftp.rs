@@ -5,10 +5,11 @@ edition = "2024"
 
 [dependencies]
 sha2 = "0.11.0"
-log = "0.4.34"
 crc = "3.4.0"
-const-hex = "1.19.3"
 serde = { optional = true, version = "1.0.229", features = ["derive"] }
+
+[dev-dependencies]
+const-hex = "1.19.3"
 
 [features]
 default = ["serde"]
