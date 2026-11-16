@@ -1,4 +1,9 @@
-use std::{io, net::AddrParseError, time::SystemTimeError};
+use std::{
+    fmt::Display,
+    io,
+    net::{AddrParseError, IpAddr},
+    time::SystemTimeError,
+};
 
 use clap::parser::MatchesError;
 use dftp::{
@@ -20,6 +25,7 @@ pub enum DgetError {
     DeserializeError(toml::de::Error),
     PathError(PathErrorKind),
     RegisterError(RegisterErrorKind),
+    RootCommandError(RootCommandErrorKind),
     RegisterCommandError(RegisterCommandErrorKind),
     ServiceCommandError(ServiceCommandErrorKind),
     QueryCommandError(QueryCommandErrorKind),
@@ -32,6 +38,59 @@ pub enum DgetError {
     PayloadError(PayloadError),
     PacketError(PacketError),
     AddrParseError(AddrParseError),
+    WrongPeerAddr((IpAddr, IpAddr)),
+}
+
+impl Display for DgetError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            DgetError::IoError(error) => write!(f, "I/O Error: {error}"),
+            DgetError::ClapError(matches_error) => write!(f, "CLI Error: {matches_error}"),
+            SerializeError(error) => write!(f, "Serialization Error: {error}"),
+            DeserializeError(error) => write!(f, "De-serialization Error: {error}"),
+            DgetError::PathError(path_error_kind) => write!(f, "Path Error: {path_error_kind}"),
+            DgetError::RegisterError(register_error_kind) => {
+                write!(f, "Register Error: {register_error_kind}")
+            }
+            DgetError::RegisterCommandError(register_command_error_kind) => {
+                write!(f, "Register Command Error: {register_command_error_kind}")
+            }
+            DgetError::ServiceCommandError(service_command_error_kind) => {
+                write!(f, "Service Command Error: {service_command_error_kind}")
+            }
+            DgetError::QueryCommandError(query_command_error_kind) => {
+                write!(f, "Query Command Error: {query_command_error_kind}")
+            }
+            DgetError::SystemTimeError(system_time_error) => {
+                write!(f, "System Time Error: {system_time_error}")
+            }
+            DgetError::FileQueryError(file_query_error) => {
+                write!(f, "File Query Error: {file_query_error:?}")
+            }
+            DgetError::FileSenderError(file_sender_error) => {
+                write!(f, "File Sender Error: {file_sender_error:?}")
+            }
+            DgetError::FileReceiverError(file_receiver_error) => {
+                write!(f, "File Receiver Error: {file_receiver_error:?}")
+            }
+            DgetError::ChunkTransferError(chunk_transfer_error) => {
+                write!(f, "Chunk Transfer Error: {chunk_transfer_error:?}")
+            }
+            DgetError::HeaderError(header_error) => write!(f, "Header Error: {header_error:?}"),
+            DgetError::PayloadError(payload_error) => write!(f, "Payload Error: {payload_error:?}"),
+            DgetError::PacketError(packet_error) => write!(f, "Packet Error: {packet_error:?}"),
+            DgetError::AddrParseError(addr_parse_error) => {
+                write!(f, "Address Parse Error: {addr_parse_error}")
+            }
+            DgetError::RootCommandError(root_command_error_kind) => {
+                write!(f, "Command Error: {root_command_error_kind}")
+            }
+            DgetError::WrongPeerAddr((expected, actual)) => write!(
+                f,
+                "Wrong Peer Address - expected '{expected}', actual '{actual}'"
+            ),
+        }
+    }
 }
 
 // TODO: is there an easier/cleaner way to do this?
@@ -114,10 +173,31 @@ impl From<AddrParseError> for DgetError {
 }
 
 #[derive(Debug)]
+pub enum RootCommandErrorKind {
+    UnknownCommand,
+}
+impl Display for RootCommandErrorKind {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            RootCommandErrorKind::UnknownCommand => write!(f, "Unknown command"),
+        }
+    }
+}
+
+#[derive(Debug)]
 pub enum RegisterCommandErrorKind {
     NoPathsGiven,
     UnicodeError,
     UnknownSubCommand,
+}
+impl Display for RegisterCommandErrorKind {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            RegisterCommandErrorKind::NoPathsGiven => write!(f, "No path arguments given"),
+            RegisterCommandErrorKind::UnicodeError => write!(f, "Invalid unicode"),
+            RegisterCommandErrorKind::UnknownSubCommand => write!(f, "Unknown sub-command"),
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -126,18 +206,55 @@ pub enum RegisterErrorKind {
     RemovePathIsNotInRegister,
 }
 
+impl Display for RegisterErrorKind {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            RegisterErrorKind::AddPathIsNotFileOrDir => {
+                write!(f, "Given path is neither file nor directory")
+            }
+            RegisterErrorKind::RemovePathIsNotInRegister => {
+                write!(f, "Given path is not in register")
+            }
+        }
+    }
+}
+
 #[derive(Debug)]
 pub enum PathErrorKind {
     CantGetProjectDirs,
+}
+impl Display for PathErrorKind {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            PathErrorKind::CantGetProjectDirs => write!(f, "Cannot get project directories"),
+        }
+    }
 }
 
 #[derive(Debug)]
 pub enum ServiceCommandErrorKind {
     UnknownSubCommand,
 }
+impl Display for ServiceCommandErrorKind {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            ServiceCommandErrorKind::UnknownSubCommand => write!(f, "Unknown sub-command"),
+        }
+    }
+}
 
 #[derive(Debug)]
 pub enum QueryCommandErrorKind {
     MissingIpArg,
     UnknownFileTypeArg,
+    MissingResponse,
+}
+impl Display for QueryCommandErrorKind {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            QueryCommandErrorKind::MissingIpArg => write!(f, "Missing IP Address argument"),
+            QueryCommandErrorKind::UnknownFileTypeArg => write!(f, "Unknown file type argument"),
+            QueryCommandErrorKind::MissingResponse => write!(f, "Response is missing from file"),
+        }
+    }
 }

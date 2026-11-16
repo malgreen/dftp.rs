@@ -12,6 +12,7 @@ use dftp::{
     payload::file_query::{FileQueryRequest, FileQueryResponse, FileQueryResult, QueryId},
 };
 use fuzzy_matcher::{FuzzyMatcher, skim::SkimMatcherV2};
+use log::warn;
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -56,15 +57,15 @@ impl Query {
 
         for file_path in register.files.iter() {
             if !file_path.is_file() {
-                println!("WARN: {:?} is not a file", file_path);
+                warn!("{:?} is not a file", file_path);
                 continue;
             }
             let Some(file_name_os_str) = file_path.file_name() else {
-                println!("WARN: {:?} does not have a file name", file_path);
+                warn!("{:?} does not have a file name", file_path);
                 continue;
             };
             let Some(file_name_str) = file_name_os_str.to_str() else {
-                println!("WARN: {:?} contains invalid unicode", file_name_os_str);
+                warn!("{:?} contains invalid unicode", file_name_os_str);
                 continue;
             };
 

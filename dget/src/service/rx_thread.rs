@@ -13,37 +13,57 @@ use dftp::{
     },
     traits::ByteSerializable,
 };
+use log::{error, info, warn};
 
-use crate::{core::query::Query, error::DgetError};
+use crate::{
+    core::query::Query,
+    error::DgetError::{self, WrongPeerAddr},
+};
 
 pub struct RxThread;
 
 impl RxThread {
-    pub fn run() -> Result<(), DgetError> {
-        let udp_socket = UdpSocket::bind("127.0.0.1:34254")?;
+    pub fn run() {
+        // NOTE: unwraps are used for unrecoverable errors
+        let udp_socket = UdpSocket::bind("127.0.0.1:34254").unwrap();
         let mut udp_buffer = [0u8; u16::MAX as usize];
         loop {
-            let (length, origin) = udp_socket.recv_from(&mut udp_buffer)?;
-            println!(
-                "UDP packet received -- length: {length} -- origin: {origin} -- content: {}",
-                String::from_utf8_lossy(&udp_buffer)
-            );
+            let (length, origin) = match udp_socket.recv_from(&mut udp_buffer) {
+                Ok((l, o)) => (l, o),
+                Err(e) => {
+                    warn!("UDP error: {e}");
+                    continue;
+                }
+            };
+            info!("UDP packet received -- length: {length} -- origin: {origin} --",);
 
             // TODO: clean up some duplicate code
             let packet = match Packet::from_bytes(&udp_buffer[0..length]) {
                 Ok(packet) => {
                     let ack_packet = Self::build_ack_or_nack_packet(false);
                     let mut ack_buffer = vec![0u8; ack_packet.size_in_bytes()];
-                    ack_packet.to_bytes_buffer(&mut ack_buffer)?;
-                    udp_socket.send_to(&ack_buffer, origin)?;
+                    if let Err(e) = ack_packet.to_bytes_buffer(&mut ack_buffer) {
+                        warn!("could not serialize ACK for {origin} due to {e}");
+                        continue;
+                    };
+                    if let Err(e) = udp_socket.send_to(&ack_buffer, origin) {
+                        warn!("could not send ACK to {origin} due to {e}");
+                        continue;
+                    };
                     packet
                 }
                 Err(e) => {
+                    error!("packet de-serialization error: {e} -- sending NACK to {origin}");
                     let nack_packet = Self::build_ack_or_nack_packet(true);
                     let mut nack_buffer = vec![0u8; nack_packet.size_in_bytes()];
-                    nack_packet.to_bytes_buffer(&mut nack_buffer)?;
-                    udp_socket.send_to(&nack_buffer, origin)?;
-                    println!("PACKET DESERIALIZATION ERROR : {e}");
+                    if let Err(e) = nack_packet.to_bytes_buffer(&mut nack_buffer) {
+                        warn!("could not serialize NACK for {origin} due to {e}");
+                        continue;
+                    };
+                    if let Err(e) = udp_socket.send_to(&nack_buffer, origin) {
+                        warn!("could not send NACK to {origin} due to {e}");
+                        continue;
+                    };
                     continue;
                 }
             };
@@ -53,20 +73,25 @@ impl RxThread {
                 // NOTE: to avoid Tx/Rx race condition
                 thread::sleep(Duration::from_secs(1));
             }
-            println!("{}", packet.header.header_checksum);
-            println!("{}", packet.header.payload_checksum);
-            println!("{}", packet.header.payload_code);
-            println!("{}", packet.header.payload_length);
-            println!("|-> received {:?} from {}", packet.payload, origin);
-            // TODO: let result = match {...} and handle error after
-            match packet.payload {
+            info!(
+                "Packet parsed -- header checksum: {} -- payload checksum: {} -- payload code: {} -- payload length: {} --",
+                packet.header.header_checksum,
+                packet.header.payload_checksum,
+                packet.header.payload_code,
+                packet.header.payload_length
+            );
+            info!(
+                "Handling payload of type '{:?}' from '{}' ",
+                packet.payload, origin
+            );
+            let result = match packet.payload {
                 Payload::Ack => todo!(),
                 Payload::Nack => todo!(),
                 Payload::FileQueryRequest(file_query_request) => {
-                    Self::recv_file_query_request(origin.ip(), &file_query_request);
+                    Self::recv_file_query_request(origin.ip(), &file_query_request)
                 }
                 Payload::FileQueryResponseOk(file_query_response) => {
-                    Self::recv_file_query_response_ok(origin.ip(), &file_query_response);
+                    Self::recv_file_query_response_ok(origin.ip(), &file_query_response)
                 }
                 Payload::FileQueryResponseDeniedUnknown => todo!(),
                 Payload::FileQueryResponseDeniedTooManyResults => todo!(),
@@ -79,6 +104,10 @@ impl RxThread {
                 Payload::ChunkTransferRequest(_chunk_transfer_request) => todo!(),
                 Payload::ChunkTransferResponseOk(_chunk_transfer_response) => todo!(),
                 Payload::ChunkTransferResponseDeniedUnknown => todo!(),
+            };
+
+            if let Err(e) = result {
+                error!("{e}");
             }
         }
     }
@@ -96,68 +125,48 @@ impl RxThread {
         Packet { header, payload }
     }
 
-    fn recv_file_query_request(origin_ip_addr: IpAddr, request: &FileQueryRequest) {
-        let query_file_path = match Query::get_file_path_from_query_id(&request.query_id) {
-            Ok(p) => p,
-            Err(e) => {
-                println!("ERR: recv_file_query_request -- get_file_path_from_query_id: {e:?}");
-                return;
-            }
-        };
+    fn recv_file_query_request(
+        origin_ip_addr: IpAddr,
+        request: &FileQueryRequest,
+    ) -> Result<(), DgetError> {
+        let query_file_path = Query::get_file_path_from_query_id(&request.query_id)?;
 
         let existing_query = match Query::from_file_path(&query_file_path) {
             Ok(q) => Some(q),
             Err(e) => match e {
                 DgetError::IoError(e) => match e.kind() {
                     std::io::ErrorKind::NotFound => None,
-                    _ => {
-                        println!(
-                            "ERR: recv_file_query_request -- from_file_path -- I/O error: {e:?}"
-                        );
-                        return;
-                    }
+                    _ => return Err(e.into()),
                 },
-                _ => {
-                    println!("ERR: recv_file_query_request -- from_file_path: {e:?}");
-                    return;
-                }
+                _ => return Err(e),
             },
         };
 
-        // let mut query = existing_query.unwrap_or_else(|| {
-        //     Query::from_file_query_request(origin_ip_addr.to_string().as_str(), request)?
-        // });
-
         let mut query = match existing_query {
             Some(q) => q,
-            None => {
-                let new_query =
-                    Query::from_file_query_request(origin_ip_addr.to_string().as_str(), request);
-                match new_query {
-                    Ok(nq) => nq,
-                    Err(e) => {
-                        println!("ERR: recv_file_query_request -- from_file_query_request: {e:?}");
-                        return;
-                    }
-                }
-            }
+            None => Query::from_file_query_request(origin_ip_addr.to_string().as_str(), request)?,
         };
 
         query.waiting_to_request = false;
         query.waiting_to_respond = true;
-        if let Err(e) = query.to_file() {
-            println!("ERR: recv_file_query_request -- to_file: {e:?}");
-            return;
-        }
+        query.to_file()?;
+
+        Ok(())
     }
 
-    fn recv_file_query_response_ok(origin_ip_addr: IpAddr, response: &FileQueryResponse) {
-        // TODO: don't unwrap
-        println!("handle file query response ok from {origin_ip_addr}");
-        let query_file_path = Query::get_file_path_from_query_id(&response.query_id).unwrap();
-        let mut query = Query::from_file_path(&query_file_path).unwrap();
+    fn recv_file_query_response_ok(
+        origin_ip_addr: IpAddr,
+        response: &FileQueryResponse,
+    ) -> Result<(), DgetError> {
+        let query_file_path = Query::get_file_path_from_query_id(&response.query_id)?;
+        let mut query = Query::from_file_path(&query_file_path)?;
+        if origin_ip_addr != query.peer_ip_address {
+            return Err(WrongPeerAddr((query.peer_ip_address, origin_ip_addr)));
+        }
         query.response = Some(response.to_owned());
         query.waiting_for_response = false;
-        query.to_file().unwrap();
+        query.to_file()?;
+
+        Ok(())
     }
 }

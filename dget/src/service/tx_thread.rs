@@ -7,129 +7,113 @@ use std::{
 };
 
 use dftp::{header::Header, packet::Packet, payload::Payload, traits::ByteSerializable};
+use log::{error, info, warn};
 use notify::RecursiveMode;
 use notify_debouncer_mini::new_debouncer;
 
 use crate::{
     core::{paths::Paths, query::Query},
-    error::DgetError,
+    error::DgetError::{self, WrongPeerAddr},
 };
 
 pub struct TxThread;
 
 impl TxThread {
     pub fn run() {
-        // - listen for notify events
-        // - match on the file event
-        // - try to deserialize
-        // - if it is waiting_to_send, send it and change waiting to send
-        // - go next
-        let Ok(paths) = Paths::new() else {
-            println!("oops");
-            return;
-        };
+        // NOTE: unwraps are used for unrecoverable errors
+        let paths = Paths::new().unwrap();
 
-        println!("checking dirs...");
-        Self::on_query_dir_event(&paths.query_dir_path);
+        info!("checking: {:?}", paths.project_dirs.data_dir());
+        if let Err(e) = Self::on_query_dir_event(&paths.query_dir_path) {
+            error!("Query Directory event error: {e}");
+        }
 
         let (tx, rx) = mpsc::channel();
 
-        let mut debouncer = new_debouncer(Duration::from_millis(50), tx).expect("asd"); // TODO
+        let mut debouncer = new_debouncer(Duration::from_millis(500), tx).unwrap();
 
         debouncer
             .watcher()
             .watch(paths.project_dirs.data_dir(), RecursiveMode::Recursive)
-            .expect("msg"); // TODO
+            .unwrap();
 
-        println!("watching: {:?}", paths.project_dirs.data_dir());
-
-        for result in rx {
-            match result {
+        info!("watching: {:?}", paths.project_dirs.data_dir());
+        for notify_result in rx {
+            match notify_result {
                 Ok(events) => {
                     for event in events {
-                        println!("{event:?}");
-                        match event.path.parent() {
-                            Some(parent) => match parent {
-                                _ if parent == &paths.query_dir_path => {
-                                    Self::on_query_file_event(&event.path)
-                                }
-                                _ => {}
-                            },
-                            None => {
-                                println!("root?")
+                        info!("handling event for path: '{:?}'", event.path);
+                        let Some(event_path_parent) = event.path.parent() else {
+                            warn!("path: '{:?}' has no parent", event.path);
+                            continue;
+                        };
+                        let result = match event_path_parent {
+                            _ if event_path_parent == &paths.query_dir_path => {
+                                Self::on_query_file_event(&event.path)
                             }
+                            _ => {
+                                continue;
+                            }
+                        };
+                        if let Err(e) = result {
+                            error!("TxThread error: {e}")
                         }
                     }
                 }
-                Err(_error) => todo!(),
-            }
+                Err(e) => {
+                    error!("TxThread notify error: {e}");
+                    continue;
+                }
+            };
         }
     }
 
-    fn on_query_dir_event(query_dir_path: &Path) {
-        let Ok(files) = read_dir(query_dir_path) else {
-            println!("oops");
-            return;
-        };
+    fn on_query_dir_event(query_dir_path: &Path) -> Result<(), DgetError> {
+        let files = read_dir(query_dir_path)?;
 
         for file in files {
-            let Ok(file) = file else {
-                println!("oops");
-                continue;
-            };
-
-            Self::on_query_file_event(&file.path());
-        }
-    }
-
-    fn on_query_file_event(query_file_path: &Path) {
-        // TODO: consider returning Result<(), DgetError> and get caller to handle errors
-        println!("checking query file: {query_file_path:?}");
-        let mut query = match Query::from_file_path(query_file_path) {
-            Ok(q) => q,
-            Err(e) => {
-                println!("Query Deserialization Error: {e:?}");
-                return;
-            }
-        };
-
-        if query.waiting_to_request {
-            let payload = Payload::FileQueryRequest(query.request.clone());
-            println!("sending FileQueryRequest to {}", query.peer_ip_address);
-            if let Err(e) = send_payload_wait_for_ack(payload, &query.peer_ip_address) {
-                println!("Query Request Error: {e:?}");
-                return;
-            }
-
-            query.waiting_to_request = false;
-            query.waiting_for_response = true;
-            if let Err(e) = query.to_file() {
-                println!("Query Serialization Error: {e:?}");
-                return;
-            }
-        } else if query.waiting_to_respond {
-            let response = match query.build_response() {
-                Ok(r) => r,
+            let file = match file {
+                Ok(f) => f,
                 Err(e) => {
-                    println!("Query Response Error: {e:?}");
-                    return;
+                    error!("ReadDir file error: {e}");
+                    continue;
                 }
             };
 
-            let payload = Payload::FileQueryResponseOk(response.clone());
-            println!("sending FileQueryResponse to {}", query.peer_ip_address);
-            if let Err(e) = send_payload_wait_for_ack(payload, &query.peer_ip_address) {
-                println!("Query Respond Error: {e:?}");
-                return;
+            if let Err(e) = Self::on_query_file_event(&file.path()) {
+                error!("query file event error: {e}");
+                continue;
             }
+        }
+
+        Ok(())
+    }
+
+    fn on_query_file_event(query_file_path: &Path) -> Result<(), DgetError> {
+        info!("handling event for query file: '{query_file_path:?}'");
+        let mut query = Query::from_file_path(query_file_path)?;
+
+        if query.waiting_to_request {
+            let payload = Payload::FileQueryRequest(query.request.clone());
+            info!("sending FileQueryRequest to {}", query.peer_ip_address);
+            send_payload_wait_for_ack(payload, &query.peer_ip_address)?;
+            info!("FileQueryRequest to {} sent", query.peer_ip_address);
+
+            query.waiting_to_request = false;
+            query.waiting_for_response = true;
+        } else if query.waiting_to_respond {
+            let response = query.build_response()?;
+            let payload = Payload::FileQueryResponseOk(response.clone());
+            info!("sending FileQueryResponse to {}", query.peer_ip_address);
+            send_payload_wait_for_ack(payload, &query.peer_ip_address)?;
+            info!("FileQueryResponse to {} sent", query.peer_ip_address);
 
             query.response = Some(response);
             query.waiting_to_respond = false;
-            if let Err(e) = query.to_file() {
-                println!("Query Serialization Error: {e:?}");
-                return;
-            }
         }
+
+        query.to_file()?;
+        Ok(())
     }
 }
 
@@ -140,24 +124,29 @@ fn send_payload_wait_for_ack(payload: Payload, to_ip_address: &IpAddr) -> Result
     packet.to_bytes_buffer(&mut packet_buffer)?;
 
     let socket = UdpSocket::bind("0.0.0.0:0")?;
+    socket.set_read_timeout(Some(Duration::from_secs(30)))?;
     let to_sock_addr = SocketAddr::new(*to_ip_address, 34254);
     let received_ack = false;
-    // TODO: maybe have a timeout?
     while !received_ack {
         socket.send_to(&packet_buffer, to_sock_addr)?;
         let mut recv_buffer = [0u8; u16::MAX as usize];
-        let (length, origin) = socket.recv_from(&mut recv_buffer)?;
+        let Ok((length, origin)) = socket.recv_from(&mut recv_buffer) else {
+            continue;
+        };
         if origin != to_sock_addr {
-            println!("received weird thing");
+            warn!(
+                "(N)ACK: {}",
+                WrongPeerAddr((to_sock_addr.ip(), origin.ip()))
+            );
             continue;
         }
-        println!("{}", String::from_utf8_lossy(&recv_buffer));
         let packet = Packet::from_bytes(&recv_buffer[0..length])?;
         match packet.payload {
             Payload::Ack => break,
             Payload::Nack => continue,
             _ => {
-                println!("what")
+                warn!("received neither ACK nor NACK while waiting for acknowledgement");
+                continue;
             }
         };
     }

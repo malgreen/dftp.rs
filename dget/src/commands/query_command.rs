@@ -5,7 +5,8 @@ use std::{
 };
 
 use clap::{Arg, ArgMatches, Command};
-use dftp::file::file_type::FileType;
+use dftp::{file::file_type::FileType, payload::file_query::FileQueryResponse};
+use log::warn;
 use notify::RecursiveMode;
 use notify_debouncer_mini::new_debouncer;
 
@@ -13,7 +14,7 @@ use crate::{
     core::query::Query,
     error::{
         DgetError::{self},
-        QueryCommandErrorKind,
+        QueryCommandErrorKind::{self, MissingResponse},
     },
     traits::CliCommand,
 };
@@ -76,6 +77,10 @@ impl QueryCommand {
 
         Ok(file_type)
     }
+
+    fn pretty_print_response(response: &FileQueryResponse) {
+        println!("(TEMP)\n{response:?}") // TODO
+    }
 }
 
 impl CliCommand for QueryCommand {
@@ -132,29 +137,22 @@ impl CliCommand for QueryCommand {
                         let Some(file_name_str) =
                             event.path.file_name().unwrap_or_default().to_str()
                         else {
-                            // TODO
-                            println!(
-                                "WARN: {:?} contains invalid unicode",
-                                event.path.file_name()
-                            );
+                            warn!("{:?} contains invalid unicode", event.path.file_name());
                             continue;
                         };
                         if file_name_str
                             != Query::get_file_name_from_query_id(&query.request.query_id).as_str()
                         {
-                            println!(
-                                "WARN: {:?} is not {:?}",
-                                event.path.file_name(),
-                                file_name_str
-                            );
+                            warn!("{:?} is not {:?}", event.path.file_name(), file_name_str);
                             continue;
                         }
                         let deserialized_query = Query::from_file_path(&event.path)?;
+
                         sent_request = !deserialized_query.waiting_to_request;
                         if !query.waiting_for_response
                             && let Some(response) = deserialized_query.response
                         {
-                            println!("\n{response:?}");
+                            QueryCommand::pretty_print_response(&response);
                             done = true;
                         }
                     }
