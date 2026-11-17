@@ -101,6 +101,7 @@ impl TxThread {
 
             query.waiting_to_request = false;
             query.waiting_for_response = true;
+            query.to_file()?;
         } else if query.waiting_to_respond {
             let response = query.build_response()?;
             let payload = Payload::FileQueryResponseOk(response.clone());
@@ -110,9 +111,9 @@ impl TxThread {
 
             query.response = Some(response);
             query.waiting_to_respond = false;
+            query.to_file()?;
         }
 
-        query.to_file()?;
         Ok(())
     }
 }

@@ -1,5 +1,4 @@
 (A) CLI: query: watch file system to gather results
-(A) there are duplicate file system events
 (C) use size_of_val() instead of size_of::<type>()?
 
 
