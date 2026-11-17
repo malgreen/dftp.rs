@@ -100,7 +100,7 @@ impl Query {
                 let mut file_bytes = vec![];
 
                 file.lock()?;
-                file.read_exact(&mut file_bytes)?;
+                file.read_to_end(&mut file_bytes)?;
                 file.unlock()?;
 
                 let file_type = FileType::from_file_extension(

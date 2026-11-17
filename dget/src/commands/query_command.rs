@@ -1,4 +1,5 @@
 use std::{
+    net::IpAddr,
     sync::mpsc::{self},
     thread::{self},
     time::Duration,
@@ -14,7 +15,7 @@ use crate::{
     core::query::Query,
     error::{
         DgetError::{self},
-        QueryCommandErrorKind::{self, MissingResponse},
+        QueryCommandErrorKind::{self},
     },
     traits::CliCommand,
 };
@@ -78,8 +79,23 @@ impl QueryCommand {
         Ok(file_type)
     }
 
-    fn pretty_print_response(response: &FileQueryResponse) {
-        println!("(TEMP)\n{response:?}") // TODO
+    fn pretty_print_response(peer_addr: &IpAddr, response: &FileQueryResponse) {
+        print!(
+            "
+Query Results from {}
+    length: {}
+NAME -- TYPE -- SIZE -- ID\n",
+            peer_addr, response.query_results_length
+        );
+        for result in &response.query_results {
+            println!(
+                "{} -- {:?} -- {}b -- {}",
+                result.file_name,
+                result.file_type,
+                result.file_size,
+                const_hex::encode(result.file_id)
+            )
+        }
     }
 }
 
@@ -152,7 +168,10 @@ impl CliCommand for QueryCommand {
                         if !query.waiting_for_response
                             && let Some(response) = deserialized_query.response
                         {
-                            QueryCommand::pretty_print_response(&response);
+                            QueryCommand::pretty_print_response(
+                                &deserialized_query.peer_ip_address,
+                                &response,
+                            );
                             done = true;
                         }
                     }
