@@ -8,55 +8,34 @@ use crate::{
         DgetError::{self, RegisterCommandError},
         RegisterCommandErrorKind::{self, UnicodeError, UnknownSubCommand},
     },
-    traits::CliCommand,
+    traits::{CliArg, CliCommand},
 };
 
 pub struct RegisterCommand;
-impl RegisterCommand {
-    const PATH_ARG_ID: &str = "path(s)";
-    fn build_path_arg() -> Arg {
-        Arg::new(Self::PATH_ARG_ID)
-            .help("one or more file or directory path(s)")
-            .action(ArgAction::Append)
-            .required(true)
-    }
-
-    fn parse_path_arg(matches: &ArgMatches) -> Result<Vec<&str>, DgetError> {
-        let paths = matches.try_get_many::<String>(Self::PATH_ARG_ID)?;
-
-        let Some(paths) = paths else {
-            return Err(RegisterCommandError(RegisterCommandErrorKind::NoPathsGiven));
-        };
-
-        Ok(paths.map(|s| s.as_str()).collect())
-    }
-}
 impl CliCommand for RegisterCommand {
     const NAME: &str = "register";
 
     const ALIAS: &str = "r";
 
-    fn build_command() -> clap::Command {
+    fn build() -> clap::Command {
         Command::new(Self::NAME)
             .alias(Self::ALIAS)
             // .about("Register files for downloading or uploading")
             .subcommand_required(true)
             .arg_required_else_help(true)
-            .subcommand(RegisterAddSubCommand::build_command())
-            .subcommand(RegisterRemoveSubCommand::build_command())
-            .subcommand(RegisterListSubCommand::build_command())
+            .subcommand(RegisterAddSubCommand::build())
+            .subcommand(RegisterRemoveSubCommand::build())
+            .subcommand(RegisterListSubCommand::build())
     }
 
-    fn parse_command(matches: &clap::ArgMatches) -> Result<(), DgetError> {
+    fn parse(matches: &clap::ArgMatches) -> Result<(), DgetError> {
         match matches.subcommand() {
-            Some((RegisterAddSubCommand::NAME, matches)) => {
-                RegisterAddSubCommand::parse_command(matches)?
-            }
+            Some((RegisterAddSubCommand::NAME, matches)) => RegisterAddSubCommand::parse(matches)?,
             Some((RegisterRemoveSubCommand::NAME, matches)) => {
-                RegisterRemoveSubCommand::parse_command(matches)?
+                RegisterRemoveSubCommand::parse(matches)?
             }
             Some((RegisterListSubCommand::NAME, matches)) => {
-                RegisterListSubCommand::parse_command(matches)?
+                RegisterListSubCommand::parse(matches)?
             }
             _ => return Err(RegisterCommandError(UnknownSubCommand)),
             // _ => clap::Command::error(&mut self, kind, message)
@@ -72,15 +51,15 @@ impl CliCommand for RegisterAddSubCommand {
 
     const ALIAS: &str = "a";
 
-    fn build_command() -> clap::Command {
+    fn build() -> clap::Command {
         Command::new(Self::NAME)
             .alias(Self::ALIAS)
-            .arg(RegisterCommand::build_path_arg())
+            .arg(PathsArg::build())
             .arg_required_else_help(true)
     }
 
-    fn parse_command(matches: &clap::ArgMatches) -> Result<(), DgetError> {
-        let path_strs = RegisterCommand::parse_path_arg(matches)?;
+    fn parse(matches: &clap::ArgMatches) -> Result<(), DgetError> {
+        let path_strs = PathsArg::parse(&matches)?;
 
         for path_str in path_strs {
             Register::add_path_to_register(&path::absolute(path_str)?.to_path_buf())?;
@@ -95,15 +74,15 @@ impl CliCommand for RegisterRemoveSubCommand {
 
     const ALIAS: &str = "r";
 
-    fn build_command() -> clap::Command {
+    fn build() -> clap::Command {
         Command::new(Self::NAME)
             .alias(Self::ALIAS)
-            .arg(RegisterCommand::build_path_arg())
+            .arg(PathsArg::build())
             .arg_required_else_help(true)
     }
 
-    fn parse_command(matches: &clap::ArgMatches) -> Result<(), DgetError> {
-        let path_strs = RegisterCommand::parse_path_arg(matches)?;
+    fn parse(matches: &clap::ArgMatches) -> Result<(), DgetError> {
+        let path_strs = PathsArg::parse(&matches)?;
 
         for path_str in path_strs {
             Register::remove_path_from_register(&path::absolute(path_str)?.to_path_buf())?;
@@ -119,11 +98,11 @@ impl CliCommand for RegisterListSubCommand {
 
     const ALIAS: &str = "ls";
 
-    fn build_command() -> clap::Command {
+    fn build() -> clap::Command {
         Command::new(Self::NAME).alias(Self::ALIAS)
     }
 
-    fn parse_command(_: &clap::ArgMatches) -> Result<(), DgetError> {
+    fn parse(_: &clap::ArgMatches) -> Result<(), DgetError> {
         let register = Register::from_register_file_path()?;
 
         // TODO: pretty print
@@ -135,5 +114,31 @@ impl CliCommand for RegisterListSubCommand {
         }
 
         Ok(())
+    }
+}
+
+struct PathsArg;
+impl<'a> CliArg<'a, Vec<&'a str>> for PathsArg {
+    const ID: &str = "path(s)";
+
+    const LONG: &str = "path";
+
+    const SHORT: &str = "p";
+
+    fn build() -> clap::Arg {
+        Arg::new(Self::ID)
+            .help("one or more file or directory path(s)")
+            .action(ArgAction::Append)
+            .required(true)
+    }
+
+    fn parse(matches: &'a clap::ArgMatches) -> Result<Vec<&'a str>, DgetError> {
+        let paths = matches.try_get_many::<String>(Self::ID)?;
+
+        let Some(paths) = paths else {
+            return Err(RegisterCommandError(RegisterCommandErrorKind::NoPathsGiven));
+        };
+
+        Ok(paths.map(|s| s.as_str()).collect())
     }
 }

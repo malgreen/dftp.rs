@@ -1,15 +1,19 @@
+use clap::Arg;
+
 use crate::error::DgetError;
 
 pub trait CliCommand {
     const NAME: &str;
     const ALIAS: &str;
-    fn build_command() -> clap::Command;
-    fn parse_command(matches: &clap::ArgMatches) -> Result<(), DgetError>;
+    // const DESCRIPTION: &str;
+    fn build() -> clap::Command;
+    fn parse(matches: &clap::ArgMatches) -> Result<(), DgetError>;
 }
 
-// struct CliArg<'a, T> {
-//     Id: &'a str,
-//     Long: &'a str,
-//     Short: char,
-//     build_fn: fn(&'a ArgMatches) -> T, // maybe Fn instead?
-// }
+pub trait CliArg<'a, T> {
+    const ID: &str;
+    const LONG: &str;
+    const SHORT: &str;
+    fn build() -> clap::Arg;
+    fn parse(matches: &'a clap::ArgMatches) -> Result<T, DgetError>;
+}

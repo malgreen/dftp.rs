@@ -104,7 +104,7 @@ impl CliCommand for QueryCommand {
 
     const ALIAS: &str = "q";
 
-    fn build_command() -> Command {
+    fn build() -> Command {
         Command::new(Self::NAME)
             .alias(Self::ALIAS)
             // .subcommand_required(true)
@@ -114,7 +114,7 @@ impl CliCommand for QueryCommand {
             .arg(Self::build_file_type_arg())
     }
 
-    fn parse_command(matches: &ArgMatches) -> Result<(), DgetError> {
+    fn parse(matches: &ArgMatches) -> Result<(), DgetError> {
         let ip_arg = Self::parse_ip_arg(matches)?;
         let file_name_arg = Self::parse_file_name_arg(matches)?;
         let file_type_arg = Self::parse_file_type_arg(matches)?;

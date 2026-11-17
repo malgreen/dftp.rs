@@ -24,9 +24,9 @@ fn main() {
     // let result: Result<_, DgetError>;
 
     let result = match matches.subcommand() {
-        Some((RegisterCommand::NAME, matches)) => RegisterCommand::parse_command(matches),
-        Some((ServiceCommand::NAME, matches)) => ServiceCommand::parse_command(matches),
-        Some((QueryCommand::NAME, matches)) => QueryCommand::parse_command(matches),
+        Some((RegisterCommand::NAME, matches)) => RegisterCommand::parse(matches),
+        Some((ServiceCommand::NAME, matches)) => ServiceCommand::parse(matches),
+        Some((QueryCommand::NAME, matches)) => QueryCommand::parse(matches),
         _ => Err(DgetError::RootCommandError(
             RootCommandErrorKind::UnknownCommand,
         )),

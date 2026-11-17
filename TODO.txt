@@ -1,4 +1,5 @@
-(A) CLI: query: watch file system to gather results
+(A) implement transfer command
+
 (C) use size_of_val() instead of size_of::<type>()?
 
 
@@ -9,5 +10,5 @@ dget register {add, remove} "path to file or dir"
 dget query "*regex string*" --from "ip.ip.ip.ip"
 dget download --id "file id" --from ["ip.ip.ip.ip", "ip.ip.ip.ip"] --to ["ip.ip.ip.ip"] 
 dget upload --id "file id" --from ["ip.ip.ip.ip"] --to ["ip.ip.ip.ip", "ip.ip.ip.ip"] 
-
+dget transfer --id --from 
 dget service install (dget s install)
