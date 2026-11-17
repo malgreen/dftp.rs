@@ -17,68 +17,12 @@ use crate::{
         DgetError::{self},
         QueryCommandErrorKind::{self},
     },
-    traits::CliCommand,
+    traits::{CliArg, CliCommand},
 };
 
 pub struct QueryCommand;
 
 impl QueryCommand {
-    const IP_ARG_ID: &str = "ip";
-    fn build_ip_arg() -> Arg {
-        Arg::new(Self::IP_ARG_ID)
-            .help("The IP of the peer to be queried")
-            .required(true)
-    }
-    fn parse_ip_arg(matches: &ArgMatches) -> Result<String, DgetError> {
-        let ip = matches.try_get_one::<String>(Self::IP_ARG_ID)?;
-        match ip {
-            Some(ip) => Ok(ip.to_string()),
-            None => Err(DgetError::QueryCommandError(
-                QueryCommandErrorKind::MissingIpArg,
-            )),
-        }
-    }
-
-    const FILE_NAME_ARG_ID: &str = "name";
-    const FILE_NAME_ARG_LONG: &str = "name";
-    const FILE_NAME_ARG_SHORT: char = 'n';
-    fn build_file_name_arg() -> Arg {
-        Arg::new(Self::FILE_NAME_ARG_ID)
-            .help("file name")
-            .long(Self::FILE_NAME_ARG_LONG)
-            .short(Self::FILE_NAME_ARG_SHORT)
-    }
-    fn parse_file_name_arg(matches: &ArgMatches) -> Result<String, DgetError> {
-        let file_name = matches.try_get_one::<String>(Self::FILE_NAME_ARG_ID)?;
-        match file_name {
-            Some(file_name) => Ok(file_name.to_string()),
-            None => Ok("*".to_string()),
-        }
-    }
-
-    const FILE_TYPE_ARG_ID: &str = "type";
-    const FILE_TYPE_ARG_LONG: &str = "type";
-    const FILE_TYPE_ARG_SHORT: char = 't';
-    fn build_file_type_arg() -> Arg {
-        Arg::new(Self::FILE_TYPE_ARG_ID)
-            .help("file type")
-            .long(Self::FILE_TYPE_ARG_LONG)
-            .short(Self::FILE_TYPE_ARG_SHORT)
-    }
-    fn parse_file_type_arg(matches: &ArgMatches) -> Result<FileType, DgetError> {
-        let Some(file_type_string) = matches.try_get_one::<String>(Self::FILE_TYPE_ARG_ID)? else {
-            return Ok(FileType::Any);
-        };
-
-        let Ok(file_type) = FileType::try_from(file_type_string.as_str()) else {
-            return Err(DgetError::QueryCommandError(
-                QueryCommandErrorKind::UnknownFileTypeArg,
-            ));
-        };
-
-        Ok(file_type)
-    }
-
     fn pretty_print_response(peer_addr: &IpAddr, response: &FileQueryResponse) {
         print!(
             "
@@ -107,17 +51,16 @@ impl CliCommand for QueryCommand {
     fn build() -> Command {
         Command::new(Self::NAME)
             .alias(Self::ALIAS)
-            // .subcommand_required(true)
             .arg_required_else_help(true)
-            .arg(Self::build_ip_arg())
-            .arg(Self::build_file_name_arg())
-            .arg(Self::build_file_type_arg())
+            .arg(IpArg::build())
+            .arg(FileNameArg::build())
+            .arg(FileTypeArg::build())
     }
 
     fn parse(matches: &ArgMatches) -> Result<(), DgetError> {
-        let ip_arg = Self::parse_ip_arg(matches)?;
-        let file_name_arg = Self::parse_file_name_arg(matches)?;
-        let file_type_arg = Self::parse_file_type_arg(matches)?;
+        let ip_arg = IpArg::parse(&matches)?;
+        let file_name_arg = FileNameArg::parse(&matches)?;
+        let file_type_arg = FileTypeArg::parse(&matches)?;
 
         let mut query = Query::new(&ip_arg, &file_name_arg, file_type_arg)?;
 
@@ -186,5 +129,78 @@ impl CliCommand for QueryCommand {
         }
 
         Ok(())
+    }
+}
+
+struct IpArg;
+impl CliArg<String> for IpArg {
+    const ID: &str = "ip";
+    const LONG: &str = "ip";
+    const SHORT: char = 'i';
+
+    fn build() -> clap::Arg {
+        Arg::new(Self::ID)
+            .help("The IP of the peer to be queried")
+            .required(true)
+    }
+
+    fn parse(matches: &clap::ArgMatches) -> Result<String, DgetError> {
+        let ip = matches.try_get_one::<String>(Self::ID)?;
+        match ip {
+            Some(ip) => Ok(ip.to_string()),
+            None => Err(DgetError::QueryCommandError(
+                QueryCommandErrorKind::MissingIpArg,
+            )),
+        }
+    }
+}
+
+struct FileNameArg;
+impl CliArg<String> for FileNameArg {
+    const ID: &str = "name";
+    const LONG: &str = "name";
+    const SHORT: char = 'n';
+
+    fn build() -> clap::Arg {
+        Arg::new(Self::ID)
+            .help("file name")
+            .long(Self::LONG)
+            .short(Self::SHORT)
+    }
+
+    fn parse(matches: &clap::ArgMatches) -> Result<String, DgetError> {
+        let file_name = matches.try_get_one::<String>(Self::ID)?;
+        match file_name {
+            Some(file_name) => Ok(file_name.to_string()),
+            None => Ok("*".to_string()),
+        }
+    }
+}
+
+struct FileTypeArg;
+impl CliArg<FileType> for FileTypeArg {
+    const ID: &str = "type";
+    const LONG: &str = "type";
+    const SHORT: char = 't';
+
+    fn build() -> clap::Arg {
+        Arg::new(Self::ID)
+            .help("file type")
+            .long(Self::LONG)
+            .short(Self::SHORT)
+    }
+
+    fn parse(matches: &clap::ArgMatches) -> Result<FileType, DgetError> {
+        let Some(file_type_string) = matches.try_get_one::<String>(Self::ID)? else {
+            return Ok(FileType::Any);
+        };
+
+        let Ok(file_type) = FileType::try_from(file_type_string.as_str()) else {
+            return Err(DgetError::QueryCommandError(
+                QueryCommandErrorKind::UnknownFileTypeArg,
+            ));
+        };
+
+        Ok(file_type)
     }
 }

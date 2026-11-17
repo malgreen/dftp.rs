@@ -1,6 +1,6 @@
 use std::path::{self};
 
-use clap::{Arg, ArgAction, ArgMatches, Command};
+use clap::{Arg, ArgAction, Command};
 
 use crate::{
     core::register::Register,
@@ -118,12 +118,12 @@ impl CliCommand for RegisterListSubCommand {
 }
 
 struct PathsArg;
-impl<'a> CliArg<'a, Vec<&'a str>> for PathsArg {
+impl CliArg<Vec<String>> for PathsArg {
     const ID: &str = "path(s)";
 
     const LONG: &str = "path";
 
-    const SHORT: &str = "p";
+    const SHORT: char = 'p';
 
     fn build() -> clap::Arg {
         Arg::new(Self::ID)
@@ -132,13 +132,13 @@ impl<'a> CliArg<'a, Vec<&'a str>> for PathsArg {
             .required(true)
     }
 
-    fn parse(matches: &'a clap::ArgMatches) -> Result<Vec<&'a str>, DgetError> {
+    fn parse(matches: &clap::ArgMatches) -> Result<Vec<String>, DgetError> {
         let paths = matches.try_get_many::<String>(Self::ID)?;
 
         let Some(paths) = paths else {
             return Err(RegisterCommandError(RegisterCommandErrorKind::NoPathsGiven));
         };
 
-        Ok(paths.map(|s| s.as_str()).collect())
+        Ok(paths.map(|s| s.to_string()).collect())
     }
 }

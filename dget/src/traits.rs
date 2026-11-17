@@ -1,5 +1,3 @@
-use clap::Arg;
-
 use crate::error::DgetError;
 
 pub trait CliCommand {
@@ -10,10 +8,10 @@ pub trait CliCommand {
     fn parse(matches: &clap::ArgMatches) -> Result<(), DgetError>;
 }
 
-pub trait CliArg<'a, T> {
+pub trait CliArg<T> {
     const ID: &str;
     const LONG: &str;
-    const SHORT: &str;
+    const SHORT: char;
     fn build() -> clap::Arg;
-    fn parse(matches: &'a clap::ArgMatches) -> Result<T, DgetError>;
+    fn parse(matches: &clap::ArgMatches) -> Result<T, DgetError>;
 }
