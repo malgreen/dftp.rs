@@ -120,17 +120,11 @@ impl CliCommand for RegisterListSubCommand {
 struct PathsArg;
 impl CliArg<Vec<String>> for PathsArg {
     const ID: &str = "path(s)";
-
     const LONG: &str = "path";
-
     const SHORT: char = 'p';
-
-    fn build() -> clap::Arg {
-        Arg::new(Self::ID)
-            .help("one or more file or directory path(s)")
-            .action(ArgAction::Append)
-            .required(true)
-    }
+    const HELP: &str = "one or more file (or directory) path(s)";
+    const REQUIRED: bool = true;
+    const ACTION: ArgAction = ArgAction::Append;
 
     fn parse(matches: &clap::ArgMatches) -> Result<Vec<String>, DgetError> {
         let paths = matches.try_get_many::<String>(Self::ID)?;

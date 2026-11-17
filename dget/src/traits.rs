@@ -12,6 +12,17 @@ pub trait CliArg<T> {
     const ID: &str;
     const LONG: &str;
     const SHORT: char;
-    fn build() -> clap::Arg;
+    const HELP: &str;
+    const REQUIRED: bool;
+    const ACTION: clap::ArgAction = clap::ArgAction::Set;
+
+    fn build() -> clap::Arg {
+        clap::Arg::new(Self::ID)
+            .long(Self::LONG)
+            .short(Self::SHORT)
+            .help(Self::HELP)
+            .action(Self::ACTION)
+            .required(Self::REQUIRED)
+    }
     fn parse(matches: &clap::ArgMatches) -> Result<T, DgetError>;
 }

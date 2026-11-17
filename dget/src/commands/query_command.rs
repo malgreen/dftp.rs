@@ -5,7 +5,7 @@ use std::{
     time::Duration,
 };
 
-use clap::{Arg, ArgMatches, Command};
+use clap::{ArgMatches, Command};
 use dftp::{file::file_type::FileType, payload::file_query::FileQueryResponse};
 use log::warn;
 use notify::RecursiveMode;
@@ -137,12 +137,8 @@ impl CliArg<String> for IpArg {
     const ID: &str = "ip";
     const LONG: &str = "ip";
     const SHORT: char = 'i';
-
-    fn build() -> clap::Arg {
-        Arg::new(Self::ID)
-            .help("The IP of the peer to be queried")
-            .required(true)
-    }
+    const HELP: &str = "The ip of the peer to be queried";
+    const REQUIRED: bool = true;
 
     fn parse(matches: &clap::ArgMatches) -> Result<String, DgetError> {
         let ip = matches.try_get_one::<String>(Self::ID)?;
@@ -160,13 +156,8 @@ impl CliArg<String> for FileNameArg {
     const ID: &str = "name";
     const LONG: &str = "name";
     const SHORT: char = 'n';
-
-    fn build() -> clap::Arg {
-        Arg::new(Self::ID)
-            .help("file name")
-            .long(Self::LONG)
-            .short(Self::SHORT)
-    }
+    const HELP: &str = "file name";
+    const REQUIRED: bool = false;
 
     fn parse(matches: &clap::ArgMatches) -> Result<String, DgetError> {
         let file_name = matches.try_get_one::<String>(Self::ID)?;
@@ -182,13 +173,8 @@ impl CliArg<FileType> for FileTypeArg {
     const ID: &str = "type";
     const LONG: &str = "type";
     const SHORT: char = 't';
-
-    fn build() -> clap::Arg {
-        Arg::new(Self::ID)
-            .help("file type")
-            .long(Self::LONG)
-            .short(Self::SHORT)
-    }
+    const HELP: &str = "file type";
+    const REQUIRED: bool = false;
 
     fn parse(matches: &clap::ArgMatches) -> Result<FileType, DgetError> {
         let Some(file_type_string) = matches.try_get_one::<String>(Self::ID)? else {
