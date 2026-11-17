@@ -6,6 +6,7 @@ use std::{
 };
 
 use clap::parser::MatchesError;
+use const_hex::FromHexError;
 use dftp::{
     header::HeaderError,
     packet::PacketError,
@@ -29,6 +30,7 @@ pub enum DgetError {
     RegisterCommandError(RegisterCommandErrorKind),
     ServiceCommandError(ServiceCommandErrorKind),
     QueryCommandError(QueryCommandErrorKind),
+    TransferCommandError(TransferCommandErrorKind),
     SystemTimeError(SystemTimeError),
     FileQueryError(FileQueryError),
     FileSenderError(FileSenderError),
@@ -39,6 +41,7 @@ pub enum DgetError {
     PacketError(PacketError),
     AddrParseError(AddrParseError),
     WrongPeerAddr((IpAddr, IpAddr)),
+    FromHexError(FromHexError),
 }
 
 impl Display for DgetError {
@@ -60,6 +63,9 @@ impl Display for DgetError {
             }
             DgetError::QueryCommandError(query_command_error_kind) => {
                 write!(f, "Query Command Error: {query_command_error_kind}")
+            }
+            DgetError::TransferCommandError(transfer_command_error_kind) => {
+                write!(f, "Transfer Command Error: {transfer_command_error_kind}")
             }
             DgetError::SystemTimeError(system_time_error) => {
                 write!(f, "System Time Error: {system_time_error}")
@@ -89,6 +95,7 @@ impl Display for DgetError {
                 f,
                 "Wrong Peer Address - expected '{expected}', actual '{actual}'"
             ),
+            DgetError::FromHexError(error) => write!(f, "Hex Decode error: {error}"),
         }
     }
 }
@@ -169,6 +176,12 @@ impl From<PacketError> for DgetError {
 impl From<AddrParseError> for DgetError {
     fn from(value: AddrParseError) -> Self {
         DgetError::AddrParseError(value)
+    }
+}
+
+impl From<FromHexError> for DgetError {
+    fn from(value: FromHexError) -> Self {
+        DgetError::FromHexError(value)
     }
 }
 
@@ -255,6 +268,20 @@ impl Display for QueryCommandErrorKind {
             QueryCommandErrorKind::MissingIpArg => write!(f, "Missing IP Address argument"),
             QueryCommandErrorKind::UnknownFileTypeArg => write!(f, "Unknown file type argument"),
             QueryCommandErrorKind::MissingResponse => write!(f, "Response is missing from file"),
+        }
+    }
+}
+
+#[derive(Debug)]
+pub enum TransferCommandErrorKind {
+    MissingFileIdArg,
+    InvalidFileIdHex,
+}
+impl Display for TransferCommandErrorKind {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            TransferCommandErrorKind::MissingFileIdArg => write!(f, "Missing File ID argument"),
+            TransferCommandErrorKind::InvalidFileIdHex => write!(f, "Invalid File ID hexadecimal"),
         }
     }
 }
