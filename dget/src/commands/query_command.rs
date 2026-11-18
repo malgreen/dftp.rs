@@ -17,7 +17,7 @@ use crate::{
         DgetError::{self},
         QueryCommandErrorKind::{self},
     },
-    traits::{CliArg, CliCommand},
+    traits::{CliArg, CliCommand, FileSerializable},
 };
 
 pub struct QueryCommand;

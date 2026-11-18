@@ -18,6 +18,7 @@ use log::{error, info, warn};
 use crate::{
     core::query::Query,
     error::DgetError::{self, WrongPeerAddr},
+    traits::FileSerializable,
 };
 
 pub struct RxThread;

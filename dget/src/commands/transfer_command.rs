@@ -1,6 +1,6 @@
 use std::{net::IpAddr, str::FromStr};
 
-use clap::{Arg, ArgAction, Command};
+use clap::{ArgAction, Command};
 use dftp::file::file_id::FileId;
 
 use crate::{
@@ -31,8 +31,6 @@ impl CliCommand for TransferCommand {
         let receivers = ToIpAddrsArg::parse(&matches)?;
 
         let transfer = Transfer::new(file_id_arg, senders, receivers, 16)?;
-        
-        
 
         // 1. send a FileSenderRequest to first sender
         // 2. if needed: first sender forwards FileSenderRequest and waits for responses

@@ -1,8 +1,8 @@
 use std::{
     fs::OpenOptions,
-    io::{Read, Write},
+    io::Read,
     net::IpAddr,
-    path::{Path, PathBuf},
+    path::PathBuf,
     str::FromStr,
     time::{SystemTime, UNIX_EPOCH},
 };
@@ -17,7 +17,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     core::{paths::Paths, register::Register},
-    error::DgetError::{self, DeserializeError},
+    error::DgetError::{self},
+    traits::FileSerializable,
 };
 
 #[derive(Serialize, Deserialize)]
@@ -29,6 +30,8 @@ pub struct Query {
     pub request: FileQueryRequest,
     pub response: Option<FileQueryResponse>,
 }
+
+impl FileSerializable for Query {}
 
 impl Query {
     pub fn new(
@@ -135,26 +138,6 @@ impl Query {
         })
     }
 
-    // TODO: from_file_path and to_file_path should be able to be generic functions for any T that impls Serialize, Deserialize
-    pub fn from_file_path(file_path: &Path) -> Result<Self, DgetError> {
-        let mut file = OpenOptions::new()
-            .read(true)
-            .write(false)
-            .create(false)
-            .open(file_path)?;
-
-        let mut file_text = String::new();
-
-        file.lock()?;
-        file.read_to_string(&mut file_text)?;
-        file.unlock()?;
-
-        match toml::from_str::<Self>(&file_text) {
-            Ok(query) => Ok(query),
-            Err(e) => Err(DeserializeError(e)),
-        }
-    }
-
     pub fn to_file(&self) -> Result<(), DgetError> {
         self.to_file_path(&Self::get_file_path_from_query_id(&self.request.query_id)?)?;
         Ok(())
@@ -172,22 +155,5 @@ impl Query {
     pub fn get_file_name_from_query_id(query_id: &QueryId) -> String {
         let query_id_as_string = const_hex::encode(query_id);
         format!("{query_id_as_string}.toml")
-    }
-
-    pub fn to_file_path(&self, file_path: &Path) -> Result<(), DgetError> {
-        let mut file = OpenOptions::new()
-            .read(true)
-            .write(true)
-            .create(true)
-            .open(file_path)?;
-
-        let toml_string = toml::to_string(&self)?;
-
-        file.lock()?;
-        file.set_len(0)?;
-        file.write_all(toml_string.as_bytes())?;
-        file.unlock()?;
-
-        Ok(())
     }
 }

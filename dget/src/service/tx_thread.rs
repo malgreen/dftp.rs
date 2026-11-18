@@ -14,6 +14,7 @@ use notify_debouncer_mini::new_debouncer;
 use crate::{
     core::{paths::Paths, query::Query},
     error::DgetError::{self, WrongPeerAddr},
+    traits::FileSerializable,
 };
 
 pub struct TxThread;

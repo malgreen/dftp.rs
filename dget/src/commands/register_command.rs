@@ -1,6 +1,6 @@
 use std::path::{self};
 
-use clap::{Arg, ArgAction, Command};
+use clap::{ArgAction, Command};
 
 use crate::{
     core::register::Register,
