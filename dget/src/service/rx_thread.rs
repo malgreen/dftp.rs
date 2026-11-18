@@ -10,13 +10,14 @@ use dftp::{
     payload::{
         Payload,
         file_query::{FileQueryRequest, FileQueryResponse},
+        file_sender::FileSenderRequest,
     },
     traits::ByteSerializable,
 };
 use log::{error, info, warn};
 
 use crate::{
-    core::query::Query,
+    core::{query::Query, transfer::Transfer},
     error::DgetError::{self, WrongPeerAddr},
     traits::FileSerializable,
 };
@@ -86,8 +87,10 @@ impl RxThread {
                 packet.payload, origin
             );
             let result = match packet.payload {
+                // acknowledgements
                 Payload::Ack => todo!(),
                 Payload::Nack => todo!(),
+                // query
                 Payload::FileQueryRequest(file_query_request) => {
                     Self::recv_file_query_request(origin.ip(), &file_query_request)
                 }
@@ -96,12 +99,17 @@ impl RxThread {
                 }
                 Payload::FileQueryResponseDeniedUnknown => todo!(),
                 Payload::FileQueryResponseDeniedTooManyResults => todo!(),
-                Payload::FileSenderRequest(_file_sender_request) => todo!(),
+                // file sender
+                Payload::FileSenderRequest(file_sender_request) => {
+                    Self::recv_file_sender_request(origin.ip(), &file_sender_request)
+                }
                 Payload::FileSenderResponseOk => todo!(),
                 Payload::FileSenderResponseDeniedUnknown => todo!(),
+                // file receiver
                 Payload::FileReceiverRequest(_file_receiver_request) => todo!(),
                 Payload::FileReceiverResponseOk => todo!(),
                 Payload::FileReceiverResponseDeniedUnknown => todo!(),
+                // chunk transfer
                 Payload::ChunkTransferRequest(_chunk_transfer_request) => todo!(),
                 Payload::ChunkTransferResponseOk(_chunk_transfer_response) => todo!(),
                 Payload::ChunkTransferResponseDeniedUnknown => todo!(),
@@ -145,7 +153,7 @@ impl RxThread {
 
         let mut query = match existing_query {
             Some(q) => q,
-            None => Query::from_file_query_request(origin_ip_addr.to_string().as_str(), request)?,
+            None => Query::from_file_query_request(&origin_ip_addr, request),
         };
 
         query.waiting_to_request = false;
@@ -167,6 +175,35 @@ impl RxThread {
         query.response = Some(response.to_owned());
         query.waiting_for_response = false;
         query.to_file()?;
+
+        Ok(())
+    }
+
+    fn recv_file_sender_request(
+        from_ip_addr: IpAddr,
+        request: &FileSenderRequest,
+    ) -> Result<(), DgetError> {
+        let transfer_file_path = Transfer::get_file_path_from_session_id(&request.session_id)?;
+
+        let existing_transfer = match Transfer::from_file_path(&transfer_file_path) {
+            Ok(t) => Some(t),
+            Err(e) => match e {
+                DgetError::IoError(e) => match e.kind() {
+                    std::io::ErrorKind::NotFound => None,
+                    _ => return Err(e.into()),
+                },
+                _ => return Err(e),
+            },
+        };
+
+        let mut transfer = match existing_transfer {
+            Some(t) => t,
+            None => Transfer::from_file_sender_request(request),
+        };
+
+        info!("setting initator_addr to {from_ip_addr}");
+        transfer.initiator_addr = Some(from_ip_addr);
+        transfer.to_file()?;
 
         Ok(())
     }

@@ -1,7 +1,4 @@
-use std::{
-    fs,
-    path::PathBuf,
-};
+use std::{fs, path::PathBuf};
 
 use directories::ProjectDirs;
 
@@ -14,6 +11,7 @@ pub struct Paths {
     pub project_dirs: ProjectDirs,
     pub register_file_path: PathBuf,
     pub query_dir_path: PathBuf,
+    pub transfer_dir_path: PathBuf,
 }
 
 impl Paths {
@@ -24,14 +22,17 @@ impl Paths {
 
         let register_file_path = project_dirs.data_dir().join("register.toml");
         let query_dir_path = project_dirs.data_dir().join("query");
+        let transfer_dir_path = project_dirs.data_dir().join("transfer");
 
         fs::create_dir_all(project_dirs.data_dir())?;
         fs::create_dir_all(&query_dir_path)?;
+        fs::create_dir_all(&transfer_dir_path)?;
 
         Ok(Paths {
             project_dirs,
             register_file_path,
             query_dir_path,
+            transfer_dir_path,
         })
     }
 }

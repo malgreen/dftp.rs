@@ -1,6 +1,6 @@
 use std::{
-    net::{IpAddr, Ipv4Addr},
-    path::{Path, PathBuf},
+    net::IpAddr,
+    path::PathBuf,
     time::{SystemTime, UNIX_EPOCH},
 };
 
@@ -11,7 +11,7 @@ use dftp::{
 };
 use serde::{Deserialize, Serialize};
 
-use crate::error::DgetError;
+use crate::{core::paths::Paths, error::DgetError, traits::FileSerializable};
 
 #[derive(Serialize, Deserialize)]
 pub struct Transfer {
@@ -19,15 +19,17 @@ pub struct Transfer {
     pub file_id: FileId,
     pub senders: Vec<IpAddr>,
     pub receivers: Vec<IpAddr>,
-    // pub file_path: FilePath
+    pub chunk_size: u16,
     pub src_file_path: Option<PathBuf>,
+    pub am_initiator: bool,
+    pub initiator_addr: Option<IpAddr>,
 
     pub waiting_to_send_file_sender_request: bool,
     pub waiting_to_send_file_sender_response: bool,
     pub waiting_for_file_sender_response: bool,
     pub senders_requested: Vec<IpAddr>,
     pub senders_responded: Vec<IpAddr>,
-    pub file_sender_request: FileSenderRequest,
+    pub file_sender_request: Option<FileSenderRequest>,
 
     pub waiting_to_send_file_receiver_request: bool,
     pub waiting_to_send_file_receiver_response: bool,
@@ -38,6 +40,8 @@ pub struct Transfer {
 
     pub missing_chunks: Vec<u64>, // TODO
 }
+
+impl FileSerializable for Transfer {}
 
 impl Transfer {
     pub fn new(
@@ -63,21 +67,73 @@ impl Transfer {
             file_id,
             senders,
             receivers,
+            chunk_size,
+            am_initiator: true,
+            initiator_addr: None, // only needed for non-initiators
             src_file_path: None,
             waiting_to_send_file_sender_request: false,
             waiting_to_send_file_sender_response: false,
             waiting_for_file_sender_response: false,
             senders_requested: vec![],
             senders_responded: vec![],
-            file_sender_request: file_sender_request,
+            file_sender_request: Some(file_sender_request),
             waiting_to_send_file_receiver_request: false,
             waiting_to_send_file_receiver_response: false,
             waiting_for_file_receiver_response: false,
             receivers_requested: vec![],
             receivers_responded: vec![],
             file_receiver_request: None,
-            missing_chunks: vec![], // TODO
+            missing_chunks: vec![],
         })
+    }
+
+    pub fn from_file_sender_request(request: &FileSenderRequest) -> Self {
+        Transfer {
+            session_id: request.session_id,
+            file_id: request.file_id,
+            senders: request
+                .senders
+                .iter()
+                .map(|s| IpAddr::from(s.to_le_bytes()))
+                .collect(),
+            receivers: request
+                .receivers
+                .iter()
+                .map(|r| IpAddr::from(r.to_le_bytes()))
+                .collect(),
+            chunk_size: request.chunk_size,
+            src_file_path: None,
+            am_initiator: false,
+            initiator_addr: None,
+            waiting_to_send_file_sender_request: false,
+            waiting_to_send_file_sender_response: false,
+            waiting_for_file_sender_response: false,
+            senders_requested: vec![],
+            senders_responded: vec![],
+            file_sender_request: Some(request.clone()),
+            waiting_to_send_file_receiver_request: false,
+            waiting_to_send_file_receiver_response: false,
+            waiting_for_file_receiver_response: false,
+            receivers_requested: vec![],
+            receivers_responded: vec![],
+            file_receiver_request: None,
+            missing_chunks: vec![],
+        }
+    }
+
+    pub fn to_file(&self) -> Result<(), DgetError> {
+        self.to_file_path(&Self::get_file_path_from_session_id(&self.session_id)?)?;
+        Ok(())
+    }
+
+    pub fn get_file_path_from_session_id(session_id: &SessionId) -> Result<PathBuf, DgetError> {
+        Ok(Paths::new()?
+            .transfer_dir_path
+            .join(Self::get_file_name_from_session_id(session_id)))
+    }
+
+    pub fn get_file_name_from_session_id(session_id: &SessionId) -> String {
+        format!("{}.toml", const_hex::encode(session_id))
     }
 }
 

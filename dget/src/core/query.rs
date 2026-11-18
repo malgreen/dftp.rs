@@ -123,19 +123,15 @@ impl Query {
         Ok(FileQueryResponse::new(self.request.query_id, &results)?)
     }
 
-    pub fn from_file_query_request(
-        peer_ip_address_string: &str,
-        request: &FileQueryRequest,
-    ) -> Result<Self, DgetError> {
-        let peer_ip_address = IpAddr::from_str(peer_ip_address_string)?;
-        Ok(Self {
-            peer_ip_address,
+    pub fn from_file_query_request(peer_ip_address: &IpAddr, request: &FileQueryRequest) -> Self {
+        Self {
+            peer_ip_address: peer_ip_address.clone(),
             waiting_to_request: false,
             waiting_to_respond: false,
             waiting_for_response: false,
             request: request.clone(),
             response: None,
-        })
+        }
     }
 
     pub fn to_file(&self) -> Result<(), DgetError> {

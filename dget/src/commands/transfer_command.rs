@@ -22,6 +22,7 @@ impl CliCommand for TransferCommand {
             .arg(FileIdArg::build())
             .arg(FromIpAddrsArg::build())
             .arg(ToIpAddrsArg::build())
+            .arg(ChunkSizeArg::build())
     }
 
     fn parse(matches: &clap::ArgMatches) -> Result<(), DgetError> {
@@ -29,8 +30,12 @@ impl CliCommand for TransferCommand {
         println!("{}", const_hex::encode(file_id_arg));
         let senders = FromIpAddrsArg::parse(&matches)?;
         let receivers = ToIpAddrsArg::parse(&matches)?;
+        let chunk_size = ChunkSizeArg::parse(&matches)?;
+        let mut transfer = Transfer::new(file_id_arg, senders, receivers, chunk_size)?;
 
-        let transfer = Transfer::new(file_id_arg, senders, receivers, 16)?;
+        transfer.waiting_to_send_file_sender_request = true;
+
+        transfer.to_file()?;
 
         // 1. send a FileSenderRequest to first sender
         // 2. if needed: first sender forwards FileSenderRequest and waits for responses
@@ -104,9 +109,8 @@ fn parse_ip_address_vec_arg(
     arg_id: &str,
 ) -> Result<Vec<IpAddr>, DgetError> {
     let Some(ip_addr_strings) = matches.try_get_many::<String>(arg_id)? else {
-        // TODO
         return Err(DgetError::TransferCommandError(
-            TransferCommandErrorKind::MissingFileIdArg,
+            TransferCommandErrorKind::MissingIpAddrArg,
         ));
     };
 
@@ -115,4 +119,25 @@ fn parse_ip_address_vec_arg(
         ip_addrs.push(IpAddr::from_str(&ip_addr_string)?);
     }
     Ok(ip_addrs)
+}
+
+struct ChunkSizeArg;
+impl CliArg<u16> for ChunkSizeArg {
+    const ID: &str = "chunk-size";
+    const LONG: &str = "chunk-size";
+    const SHORT: char = 'c';
+    const HELP: &str = "The chunk size for the file transfer";
+    const REQUIRED: bool = true;
+
+    fn parse(matches: &clap::ArgMatches) -> Result<u16, DgetError> {
+        let Some(chunk_size_string) = matches.try_get_one::<String>(Self::ID)? else {
+            return Err(DgetError::TransferCommandError(
+                TransferCommandErrorKind::MissingChunkSizeArg,
+            ));
+        };
+
+        let chunk_size = u16::from_str(&chunk_size_string)?;
+
+        Ok(chunk_size)
+    }
 }

@@ -2,6 +2,7 @@ use std::{
     fmt::Display,
     io,
     net::{AddrParseError, IpAddr},
+    num::ParseIntError,
     time::SystemTimeError,
 };
 
@@ -40,6 +41,7 @@ pub enum DgetError {
     PayloadError(PayloadError),
     PacketError(PacketError),
     AddrParseError(AddrParseError),
+    ParseIntError(ParseIntError),
     WrongPeerAddr((IpAddr, IpAddr)),
     FromHexError(FromHexError),
 }
@@ -96,6 +98,9 @@ impl Display for DgetError {
                 "Wrong Peer Address - expected '{expected}', actual '{actual}'"
             ),
             DgetError::FromHexError(error) => write!(f, "Hex Decode error: {error}"),
+            DgetError::ParseIntError(parse_int_error) => {
+                write!(f, "Cannot parse string as integer: {parse_int_error}")
+            }
         }
     }
 }
@@ -176,6 +181,12 @@ impl From<PacketError> for DgetError {
 impl From<AddrParseError> for DgetError {
     fn from(value: AddrParseError) -> Self {
         DgetError::AddrParseError(value)
+    }
+}
+
+impl From<ParseIntError> for DgetError {
+    fn from(value: ParseIntError) -> Self {
+        DgetError::ParseIntError(value)
     }
 }
 
@@ -276,12 +287,18 @@ impl Display for QueryCommandErrorKind {
 pub enum TransferCommandErrorKind {
     MissingFileIdArg,
     InvalidFileIdHex,
+    MissingIpAddrArg,
+    MissingChunkSizeArg,
 }
 impl Display for TransferCommandErrorKind {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             TransferCommandErrorKind::MissingFileIdArg => write!(f, "Missing File ID argument"),
             TransferCommandErrorKind::InvalidFileIdHex => write!(f, "Invalid File ID hexadecimal"),
+            TransferCommandErrorKind::MissingIpAddrArg => write!(f, "Missing IP Address argument"),
+            TransferCommandErrorKind::MissingChunkSizeArg => {
+                write!(f, "Missing Chunk Size argument")
+            }
         }
     }
 }

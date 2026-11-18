@@ -12,7 +12,7 @@ use notify::RecursiveMode;
 use notify_debouncer_mini::new_debouncer;
 
 use crate::{
-    core::{paths::Paths, query::Query},
+    core::{paths::Paths, query::Query, transfer::Transfer},
     error::DgetError::{self, WrongPeerAddr},
     traits::FileSerializable,
 };
@@ -51,6 +51,9 @@ impl TxThread {
                         let result = match event_path_parent {
                             _ if event_path_parent == &paths.query_dir_path => {
                                 Self::on_query_file_event(&event.path)
+                            }
+                            _ if event_path_parent == &paths.transfer_dir_path => {
+                                Self::on_transfer_file_event(&event.path)
                             }
                             _ => {
                                 continue;
@@ -95,9 +98,10 @@ impl TxThread {
         let mut query = Query::from_file_path(query_file_path)?;
 
         if query.waiting_to_request {
-            let payload = Payload::FileQueryRequest(query.request.clone());
+            let packet =
+                build_packet_for_payload(Payload::FileQueryRequest(query.request.clone()))?;
             info!("sending FileQueryRequest to {}", query.peer_ip_address);
-            send_payload_wait_for_ack(payload, &query.peer_ip_address)?;
+            send_packet_wait_for_ack(&packet, &query.peer_ip_address)?;
             info!("FileQueryRequest to {} sent", query.peer_ip_address);
 
             query.waiting_to_request = false;
@@ -105,9 +109,9 @@ impl TxThread {
             query.to_file()?;
         } else if query.waiting_to_respond {
             let response = query.build_response()?;
-            let payload = Payload::FileQueryResponseOk(response.clone());
+            let packet = build_packet_for_payload(Payload::FileQueryResponseOk(response.clone()))?;
             info!("sending FileQueryResponse to {}", query.peer_ip_address);
-            send_payload_wait_for_ack(payload, &query.peer_ip_address)?;
+            send_packet_wait_for_ack(&packet, &query.peer_ip_address)?;
             info!("FileQueryResponse to {} sent", query.peer_ip_address);
 
             query.response = Some(response);
@@ -117,11 +121,31 @@ impl TxThread {
 
         Ok(())
     }
+
+    fn on_transfer_file_event(transfer_file_path: &Path) -> Result<(), DgetError> {
+        info!("handling event for transfer file: '{transfer_file_path:?}'");
+        let mut transfer = Transfer::from_file_path(transfer_file_path)?;
+
+        // 1. send a sender request to every sender
+        if transfer.am_initiator
+            && transfer.senders_requested != transfer.senders
+            && let Some(request) = &transfer.file_sender_request
+        {
+            let payload = Payload::FileSenderRequest(request.clone());
+            let packet = build_packet_for_payload(payload)?;
+            for &sender in &transfer.senders {
+                info!("sending FileSenderRequest to {}", sender);
+                send_packet_wait_for_ack(&packet, &sender)?;
+                transfer.senders_requested.push(sender);
+            }
+            transfer.to_file()?;
+        }
+
+        Ok(())
+    }
 }
 
-fn send_payload_wait_for_ack(payload: Payload, to_ip_address: &IpAddr) -> Result<(), DgetError> {
-    let packet = build_packet_for_payload(payload)?;
-
+fn send_packet_wait_for_ack(packet: &Packet, to_ip_address: &IpAddr) -> Result<(), DgetError> {
     let mut packet_buffer = vec![0u8; packet.size_in_bytes()];
     packet.to_bytes_buffer(&mut packet_buffer)?;
 
