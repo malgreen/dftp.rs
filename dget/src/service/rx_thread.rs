@@ -203,6 +203,7 @@ impl RxThread {
 
         info!("setting initator_addr to {from_ip_addr}");
         transfer.initiator_addr = Some(from_ip_addr);
+        transfer.am_sender = true;
         transfer.to_file()?;
 
         Ok(())

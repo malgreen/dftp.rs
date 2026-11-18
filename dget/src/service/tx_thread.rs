@@ -1,19 +1,26 @@
 use std::{
-    fs::read_dir,
+    fs::{OpenOptions, read_dir},
+    io::Read,
     net::{IpAddr, SocketAddr, UdpSocket},
     path::Path,
     sync::mpsc::{self},
     time::Duration,
 };
 
-use dftp::{header::Header, packet::Packet, payload::Payload, traits::ByteSerializable};
+use dftp::{
+    file::file_id::build_file_id, header::Header, packet::Packet, payload::Payload,
+    traits::ByteSerializable,
+};
 use log::{error, info, warn};
 use notify::RecursiveMode;
 use notify_debouncer_mini::new_debouncer;
 
 use crate::{
-    core::{paths::Paths, query::Query, transfer::Transfer},
-    error::DgetError::{self, WrongPeerAddr},
+    core::{paths::Paths, query::Query, register::Register, transfer::Transfer},
+    error::{
+        DgetError::{self, TransferError, WrongPeerAddr},
+        TransferErrorKind,
+    },
     traits::FileSerializable,
 };
 
@@ -139,6 +146,43 @@ impl TxThread {
                 transfer.senders_requested.push(sender);
             }
             transfer.to_file()?;
+        } else if transfer.am_sender
+        /* TODO: more conditions */
+        {
+            let Some(initiator_addr) = transfer.initiator_addr else {
+                return Err(TransferError(TransferErrorKind::MissingInitiatorAddress));
+            };
+            let mut found_file = false;
+            for file_path in Register::from_register_file_path()?.files {
+                let Some(file_name_str) = file_path.file_name().unwrap_or_default().to_str() else {
+                    warn!("{:?} contains invalid unicode", file_path.file_name());
+                    continue;
+                };
+                // TODO: the register should probably be a map of file ids to files
+                // this is way too inefficient
+                let mut file = OpenOptions::new()
+                    .read(true)
+                    .write(false)
+                    .create(false)
+                    .open(&file_path)?;
+
+                let mut file_bytes = vec![];
+                let &file_length = &file.read_to_end(&mut file_bytes)?;
+
+                let file_id = build_file_id(file_name_str, &file_bytes[..file_length]);
+                if file_id != transfer.file_id {
+                    continue;
+                }
+                found_file = true;
+            }
+
+            let payload = match found_file {
+                true => Payload::FileSenderResponseOk,
+                false => Payload::FileSenderResponseDeniedUnknown,
+            };
+            info!("sending {payload:?} to {initiator_addr}");
+            let packet = build_packet_for_payload(payload)?;
+            send_packet_wait_for_ack(&packet, &initiator_addr)?;
         }
 
         Ok(())

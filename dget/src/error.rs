@@ -44,6 +44,7 @@ pub enum DgetError {
     ParseIntError(ParseIntError),
     WrongPeerAddr((IpAddr, IpAddr)),
     FromHexError(FromHexError),
+    TransferError(TransferErrorKind),
 }
 
 impl Display for DgetError {
@@ -100,6 +101,9 @@ impl Display for DgetError {
             DgetError::FromHexError(error) => write!(f, "Hex Decode error: {error}"),
             DgetError::ParseIntError(parse_int_error) => {
                 write!(f, "Cannot parse string as integer: {parse_int_error}")
+            }
+            DgetError::TransferError(transfer_error_kind) => {
+                write!(f, "Transfer error: {transfer_error_kind}")
             }
         }
     }
@@ -299,6 +303,19 @@ impl Display for TransferCommandErrorKind {
             TransferCommandErrorKind::MissingChunkSizeArg => {
                 write!(f, "Missing Chunk Size argument")
             }
+        }
+    }
+}
+
+#[derive(Debug)]
+pub enum TransferErrorKind {
+    MissingInitiatorAddress,
+}
+
+impl Display for TransferErrorKind {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            TransferErrorKind::MissingInitiatorAddress => write!(f, "Missing initiator_addr"),
         }
     }
 }

@@ -20,9 +20,13 @@ pub struct Transfer {
     pub senders: Vec<IpAddr>,
     pub receivers: Vec<IpAddr>,
     pub chunk_size: u16,
+
+    pub am_sender: bool,    // set to true if a FileSenderRequest is received
+    pub am_receiver: bool,  // set to true if a FileReceiverRequest is received
+    pub am_initiator: bool, // set to true if constructing a new transfer
+    pub initiator_addr: Option<IpAddr>, // only needed for non-initiators
+
     pub src_file_path: Option<PathBuf>,
-    pub am_initiator: bool,
-    pub initiator_addr: Option<IpAddr>,
 
     pub waiting_to_send_file_sender_request: bool,
     pub waiting_to_send_file_sender_response: bool,
@@ -68,8 +72,10 @@ impl Transfer {
             senders,
             receivers,
             chunk_size,
+            am_sender: false,
+            am_receiver: false,
             am_initiator: true,
-            initiator_addr: None, // only needed for non-initiators
+            initiator_addr: None,
             src_file_path: None,
             waiting_to_send_file_sender_request: false,
             waiting_to_send_file_sender_response: false,
@@ -103,6 +109,8 @@ impl Transfer {
                 .collect(),
             chunk_size: request.chunk_size,
             src_file_path: None,
+            am_sender: false,
+            am_receiver: false,
             am_initiator: false,
             initiator_addr: None,
             waiting_to_send_file_sender_request: false,
