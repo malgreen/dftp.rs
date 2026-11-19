@@ -1,4 +1,5 @@
 use std::{
+    collections::HashSet,
     fs::{OpenOptions, read_dir},
     io::Read,
     net::{IpAddr, SocketAddr, UdpSocket},
@@ -133,25 +134,31 @@ impl TxThread {
         info!("handling event for transfer file: '{transfer_file_path:?}'");
         let mut transfer = Transfer::from_file_path(transfer_file_path)?;
 
-        // 1. send a sender request to every sender
-        if transfer.am_initiator
-            && transfer
-                .senders_requested
-                .clone()
-                .into_iter()
-                .collect::<Vec<IpAddr>>()
-                != transfer.senders
-            && let Some(request) = &transfer.file_sender_request
-        {
-            let payload = Payload::FileSenderRequest(request.clone());
-            let packet = build_packet_for_payload(payload)?;
-            for &sender in &transfer.senders {
-                info!("sending FileSenderRequest to {}", sender);
-                send_packet_wait_for_ack(&packet, &sender)?;
-                transfer.senders_requested.insert(sender);
+        if transfer.am_initiator {
+            if transfer.senders_requested != transfer.senders
+                && let Some(request) = &transfer.file_sender_request
+            {
+                // i.e. if not all senders have been sent a FileSenderRequest
+                let payload = Payload::FileSenderRequest(request.clone());
+                let packet = build_packet_for_payload(payload)?;
+                for &sender in &transfer.senders {
+                    info!("sending FileSenderRequest to {}", sender);
+                    send_packet_wait_for_ack(&packet, &sender)?;
+                    transfer.senders_requested.insert(sender);
+                }
+                transfer.to_file()?;
+            } else if HashSet::<IpAddr>::from_iter(transfer.sender_responses.keys().copied())
+                == transfer.senders
+                && transfer.receivers_requested != transfer.receivers
+            {
+                // i.e. if all senders have responded and not all receivers have been requested
+
+                // 1. remove non-positive senders from transfer.senders?
+                // 2. send FileReceiverRequests to all receivers?
+                // TODO: what should receivers do if they cannot reach a sender? do they try another receiver? another sender?
             }
-            transfer.to_file()?;
-        } else if transfer.am_sender && transfer.waiting_to_send_file_sender_response {
+        }
+        if transfer.am_sender && transfer.waiting_to_send_file_sender_response {
             let Some(initiator_addr) = transfer.initiator_addr else {
                 return Err(TransferError(TransferErrorKind::MissingInitiatorAddress));
             };

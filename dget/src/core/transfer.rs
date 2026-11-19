@@ -19,8 +19,8 @@ pub struct Transfer {
     // TODO: remove unused fields
     pub session_id: SessionId,
     pub file_id: FileId,
-    pub senders: Vec<IpAddr>,
-    pub receivers: Vec<IpAddr>,
+    pub senders: HashSet<IpAddr>,
+    pub receivers: HashSet<IpAddr>,
     pub chunk_size: u16,
 
     pub am_sender: bool,    // set to true if a FileSenderRequest is received
@@ -34,18 +34,19 @@ pub struct Transfer {
     pub waiting_to_send_file_sender_response: bool,
     pub waiting_for_file_sender_response: bool,
     pub senders_requested: HashSet<IpAddr>,
-    // pub senders_responded: Vec<IpAddr>, // HashSet<IpAddr, bool>
     pub sender_responses: HashMap<IpAddr, bool>,
     pub file_sender_request: Option<FileSenderRequest>,
 
     pub waiting_to_send_file_receiver_request: bool,
     pub waiting_to_send_file_receiver_response: bool,
     pub waiting_for_file_receiver_response: bool,
-    pub receivers_requested: Vec<IpAddr>,
-    pub receivers_responded: Vec<IpAddr>,
+    pub receivers_requested: HashSet<IpAddr>,
+    pub receiver_responses: HashMap<IpAddr, bool>,
     pub file_receiver_request: Option<FileReceiverRequest>,
 
-    pub missing_chunks: Vec<u64>, // TODO
+    pub ok_senders: HashSet<IpAddr>, // senders that have responded with Ok
+    pub ok_receivers: HashSet<IpAddr>, // receivers that have responded with Ok
+    pub missing_chunks: HashSet<u64>, // TODO
 }
 
 impl FileSerializable for Transfer {}
@@ -72,8 +73,8 @@ impl Transfer {
         Ok(Transfer {
             session_id,
             file_id,
-            senders,
-            receivers,
+            senders: HashSet::from_iter(senders.iter().copied()), // TODO: can it be done without copying?
+            receivers: HashSet::from_iter(receivers.iter().copied()),
             chunk_size,
             am_sender: false,
             am_receiver: false,
@@ -89,10 +90,12 @@ impl Transfer {
             waiting_to_send_file_receiver_request: false,
             waiting_to_send_file_receiver_response: false,
             waiting_for_file_receiver_response: false,
-            receivers_requested: vec![],
-            receivers_responded: vec![],
+            receivers_requested: HashSet::new(),
+            receiver_responses: HashMap::new(),
             file_receiver_request: None,
-            missing_chunks: vec![],
+            missing_chunks: HashSet::new(),
+            ok_senders: HashSet::new(),
+            ok_receivers: HashSet::new(),
         })
     }
 
@@ -125,10 +128,12 @@ impl Transfer {
             waiting_to_send_file_receiver_request: false,
             waiting_to_send_file_receiver_response: false,
             waiting_for_file_receiver_response: false,
-            receivers_requested: vec![],
-            receivers_responded: vec![],
+            receivers_requested: HashSet::new(),
+            receiver_responses: HashMap::new(),
             file_receiver_request: None,
-            missing_chunks: vec![],
+            missing_chunks: HashSet::new(),
+            ok_senders: HashSet::new(),
+            ok_receivers: HashSet::new(),
         }
     }
 
