@@ -6,7 +6,7 @@ use crate::payload::file_query::FileQueryError;
 use crate::payload::file_receiver::FileReceiverError;
 use crate::payload::file_sender::FileSenderError;
 use crate::payload::{Payload, PayloadError};
-use crate::traits::ByteSerializable;
+use crate::traits::{ByteSerializable, ByteSerializableError};
 
 pub struct Packet {
     pub header: Header,
@@ -18,27 +18,27 @@ impl Packet {
         match &self.payload {
             Payload::Ack => 0,
             Payload::Nack => 0,
-            Payload::FileQueryResponseDeniedUnknown => 0,
-            Payload::FileQueryResponseDeniedTooManyResults => 0,
-            Payload::FileSenderResponseOk => 0,
-            Payload::FileSenderResponseDeniedUnknown => 0,
-            Payload::FileReceiverResponseOk => 0,
-            Payload::FileReceiverResponseDeniedUnknown => 0,
-            Payload::ChunkTransferResponseDeniedUnknown => 0,
             Payload::FileQueryRequest(file_query_request) => file_query_request.size_in_bytes(),
             Payload::FileQueryResponseOk(file_query_response) => {
                 file_query_response.size_in_bytes()
             }
+            Payload::FileQueryResponseDeniedUnknown(query_id) => query_id.size_in_bytes(),
+            Payload::FileQueryResponseDeniedTooManyResults(query_id) => query_id.size_in_bytes(),
             Payload::FileSenderRequest(file_sender_request) => file_sender_request.size_in_bytes(),
+            Payload::FileSenderResponseOk(session_id) => session_id.size_in_bytes(),
+            Payload::FileSenderResponseDeniedUnknown(session_id) => session_id.size_in_bytes(),
             Payload::FileReceiverRequest(file_receiver_request) => {
                 file_receiver_request.size_in_bytes()
             }
+            Payload::FileReceiverResponseOk(session_id) => session_id.size_in_bytes(),
+            Payload::FileReceiverResponseDeniedUnknown(session_id) => session_id.size_in_bytes(),
             Payload::ChunkTransferRequest(chunk_transfer_request) => {
                 chunk_transfer_request.size_in_bytes()
             }
             Payload::ChunkTransferResponseOk(chunk_transfer_response) => {
                 chunk_transfer_response.size_in_bytes()
             }
+            Payload::ChunkTransferResponseDeniedUnknown(session_id) => session_id.size_in_bytes(),
         }
     }
 }
@@ -74,25 +74,39 @@ impl ByteSerializable<Self, PacketError> for Packet {
             Payload::FileQueryResponseOk(file_query_response) => {
                 file_query_response.to_bytes_buffer(&mut buffer[header_size..])?
             }
-            Payload::FileQueryResponseDeniedUnknown => {}
-            Payload::FileQueryResponseDeniedTooManyResults => {}
+            Payload::FileQueryResponseDeniedUnknown(query_id) => {
+                query_id.to_bytes_buffer(&mut buffer[header_size..])?
+            }
+            Payload::FileQueryResponseDeniedTooManyResults(query_id) => {
+                query_id.to_bytes_buffer(&mut buffer[header_size..])?
+            }
             Payload::FileSenderRequest(file_sender_request) => {
                 file_sender_request.to_bytes_buffer(&mut buffer[header_size..])?
             }
-            Payload::FileSenderResponseOk => {}
-            Payload::FileSenderResponseDeniedUnknown => {}
+            Payload::FileSenderResponseOk(session_id) => {
+                session_id.to_bytes_buffer(&mut buffer[header_size..])?
+            }
+            Payload::FileSenderResponseDeniedUnknown(session_id) => {
+                session_id.to_bytes_buffer(&mut buffer[header_size..])?
+            }
             Payload::FileReceiverRequest(file_receiver_request) => {
                 file_receiver_request.to_bytes_buffer(&mut buffer[header_size..])?
             }
-            Payload::FileReceiverResponseOk => {}
-            Payload::FileReceiverResponseDeniedUnknown => {}
+            Payload::FileReceiverResponseOk(session_id) => {
+                session_id.to_bytes_buffer(&mut buffer[header_size..])?
+            }
+            Payload::FileReceiverResponseDeniedUnknown(session_id) => {
+                session_id.to_bytes_buffer(&mut buffer[header_size..])?
+            }
             Payload::ChunkTransferRequest(chunk_transfer_request) => {
                 chunk_transfer_request.to_bytes_buffer(&mut buffer[header_size..])?
             }
             Payload::ChunkTransferResponseOk(chunk_transfer_response) => {
                 chunk_transfer_response.to_bytes_buffer(&mut buffer[header_size..])?
             }
-            Payload::ChunkTransferResponseDeniedUnknown => {}
+            Payload::ChunkTransferResponseDeniedUnknown(session_id) => {
+                session_id.to_bytes_buffer(&mut buffer[header_size..])?
+            }
         };
 
         Ok(())
@@ -181,6 +195,7 @@ pub enum PacketErrorKind {
     HeaderWrongPayloadLength(usize, usize),
     HeaderError(HeaderError),
     PayloadError(PayloadError),
+    ByteSerializableError(ByteSerializableError),
 }
 
 #[derive(Debug)]
@@ -242,6 +257,13 @@ impl From<ChunkTransferError> for PacketError {
     }
 }
 
+impl From<ByteSerializableError> for PacketError {
+    fn from(value: ByteSerializableError) -> Self {
+        PacketError {
+            kind: PacketErrorKind::ByteSerializableError(value),
+        }
+    }
+}
 #[cfg(test)]
 mod tests {
     use alloc::string::String;

@@ -4,11 +4,12 @@ use crate::{
     constants::CRC_32_ALGORIHM,
     payload::{
         chunk_transfer::{ChunkTransferError, ChunkTransferRequest, ChunkTransferResponse},
-        file_query::{FileQueryError, FileQueryRequest, FileQueryResponse},
+        file_query::{FileQueryError, FileQueryRequest, FileQueryResponse, QueryId},
         file_receiver::{FileReceiverError, FileReceiverRequest},
         file_sender::{FileSenderError, FileSenderRequest},
     },
-    traits::ByteSerializable,
+    session::session_id::SessionId,
+    traits::{ByteSerializable, ByteSerializableError},
 };
 
 pub mod chunk_transfer;
@@ -30,23 +31,23 @@ pub enum Payload {
     // file query
     FileQueryRequest(FileQueryRequest) = 011,
     FileQueryResponseOk(FileQueryResponse) = 012,
-    FileQueryResponseDeniedUnknown = 013,
-    FileQueryResponseDeniedTooManyResults = 014,
+    FileQueryResponseDeniedUnknown(QueryId) = 013,
+    FileQueryResponseDeniedTooManyResults(QueryId) = 014,
 
     // file sender
     FileSenderRequest(FileSenderRequest) = 021,
-    FileSenderResponseOk = 022,
-    FileSenderResponseDeniedUnknown = 023,
+    FileSenderResponseOk(SessionId) = 022,
+    FileSenderResponseDeniedUnknown(SessionId) = 023,
 
     // file receiver
     FileReceiverRequest(FileReceiverRequest) = 031,
-    FileReceiverResponseOk = 032,
-    FileReceiverResponseDeniedUnknown = 033,
+    FileReceiverResponseOk(SessionId) = 032,
+    FileReceiverResponseDeniedUnknown(SessionId) = 033,
 
     // chunk transfer
     ChunkTransferRequest(ChunkTransferRequest) = 041,
     ChunkTransferResponseOk(ChunkTransferResponse) = 042,
-    ChunkTransferResponseDeniedUnknown = 043,
+    ChunkTransferResponseDeniedUnknown(SessionId) = 043,
 }
 
 impl Payload {
@@ -56,17 +57,17 @@ impl Payload {
             002 => Payload::Nack,
             011 => Payload::FileQueryRequest(FileQueryRequest::from_bytes(buffer)?),
             012 => Payload::FileQueryResponseOk(FileQueryResponse::from_bytes(buffer)?),
-            013 => Payload::FileQueryResponseDeniedUnknown,
-            014 => Payload::FileQueryResponseDeniedTooManyResults,
+            013 => Payload::FileQueryResponseDeniedUnknown(QueryId::from_bytes(buffer)?),
+            014 => Payload::FileQueryResponseDeniedTooManyResults(QueryId::from_bytes(buffer)?),
             021 => Payload::FileSenderRequest(FileSenderRequest::from_bytes(buffer)?),
-            022 => Payload::FileSenderResponseOk,
-            023 => Payload::FileSenderResponseDeniedUnknown,
+            022 => Payload::FileSenderResponseOk(SessionId::from_bytes(buffer)?),
+            023 => Payload::FileSenderResponseDeniedUnknown(SessionId::from_bytes(buffer)?),
             031 => Payload::FileReceiverRequest(FileReceiverRequest::from_bytes(buffer)?),
-            032 => Payload::FileReceiverResponseOk,
-            033 => Payload::FileReceiverResponseDeniedUnknown,
+            032 => Payload::FileReceiverResponseOk(SessionId::from_bytes(buffer)?),
+            033 => Payload::FileReceiverResponseDeniedUnknown(SessionId::from_bytes(buffer)?),
             041 => Payload::ChunkTransferRequest(ChunkTransferRequest::from_bytes(buffer)?),
             042 => Payload::ChunkTransferResponseOk(ChunkTransferResponse::from_bytes(buffer)?),
-            043 => Payload::ChunkTransferResponseDeniedUnknown,
+            043 => Payload::ChunkTransferResponseDeniedUnknown(SessionId::from_bytes(buffer)?),
             _ => return Err(PayloadError::UnknownPayloadCode(value)),
         })
     }
@@ -77,17 +78,17 @@ impl Payload {
             002 => false,
             011 => true,
             012 => true,
-            013 => false,
-            014 => false,
+            013 => true,
+            014 => true,
             021 => true,
-            022 => false,
-            023 => false,
+            022 => true,
+            023 => true,
             031 => true,
-            032 => false,
-            033 => false,
+            032 => true,
+            033 => true,
             041 => true,
             042 => true,
-            043 => false,
+            043 => true,
             _ => return Err(PayloadError::UnknownPayloadCode(value)),
         })
     }
@@ -106,17 +107,17 @@ impl From<&Payload> for u8 {
             Payload::Nack => 002,
             Payload::FileQueryRequest(_) => 011,
             Payload::FileQueryResponseOk(_) => 012,
-            Payload::FileQueryResponseDeniedUnknown => 013,
-            Payload::FileQueryResponseDeniedTooManyResults => 014,
+            Payload::FileQueryResponseDeniedUnknown(_) => 013,
+            Payload::FileQueryResponseDeniedTooManyResults(_) => 014,
             Payload::FileSenderRequest(_) => 021,
-            Payload::FileSenderResponseOk => 022,
-            Payload::FileSenderResponseDeniedUnknown => 023,
+            Payload::FileSenderResponseOk(_) => 022,
+            Payload::FileSenderResponseDeniedUnknown(_) => 023,
             Payload::FileReceiverRequest(_) => 031,
-            Payload::FileReceiverResponseOk => 032,
-            Payload::FileReceiverResponseDeniedUnknown => 033,
+            Payload::FileReceiverResponseOk(_) => 032,
+            Payload::FileReceiverResponseDeniedUnknown(_) => 033,
             Payload::ChunkTransferRequest(_) => 041,
             Payload::ChunkTransferResponseOk(_) => 042,
-            Payload::ChunkTransferResponseDeniedUnknown => 043,
+            Payload::ChunkTransferResponseDeniedUnknown(_) => 043,
         }
     }
 }
@@ -129,6 +130,7 @@ pub enum PayloadError {
     FileSenderError(FileSenderError),
     FileReceiverError(FileReceiverError),
     ChunkTransferError(ChunkTransferError),
+    ByteSerializableError(ByteSerializableError),
 }
 
 impl From<FileQueryError> for PayloadError {
@@ -152,6 +154,12 @@ impl From<FileReceiverError> for PayloadError {
 impl From<ChunkTransferError> for PayloadError {
     fn from(value: ChunkTransferError) -> Self {
         PayloadError::ChunkTransferError(value)
+    }
+}
+
+impl From<ByteSerializableError> for PayloadError {
+    fn from(value: ByteSerializableError) -> Self {
+        PayloadError::ByteSerializableError(value)
     }
 }
 

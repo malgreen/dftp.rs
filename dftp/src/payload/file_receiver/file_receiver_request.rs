@@ -14,6 +14,9 @@ use crate::{
     traits::ByteSerializable,
 };
 
+#[cfg(feature = "serde")]
+use serde::{Deserialize, Serialize};
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(Debug, Clone)]
 pub struct FileReceiverRequest {
     pub session_id: SessionId,
