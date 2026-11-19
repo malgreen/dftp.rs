@@ -135,7 +135,12 @@ impl TxThread {
 
         // 1. send a sender request to every sender
         if transfer.am_initiator
-            && transfer.senders_requested != transfer.senders
+            && transfer
+                .senders_requested
+                .clone()
+                .into_iter()
+                .collect::<Vec<IpAddr>>()
+                != transfer.senders
             && let Some(request) = &transfer.file_sender_request
         {
             let payload = Payload::FileSenderRequest(request.clone());
@@ -143,12 +148,10 @@ impl TxThread {
             for &sender in &transfer.senders {
                 info!("sending FileSenderRequest to {}", sender);
                 send_packet_wait_for_ack(&packet, &sender)?;
-                transfer.senders_requested.push(sender);
+                transfer.senders_requested.insert(sender);
             }
             transfer.to_file()?;
-        } else if transfer.am_sender
-        /* TODO: more conditions */
-        {
+        } else if transfer.am_sender && transfer.waiting_to_send_file_sender_response {
             let Some(initiator_addr) = transfer.initiator_addr else {
                 return Err(TransferError(TransferErrorKind::MissingInitiatorAddress));
             };
@@ -170,6 +173,7 @@ impl TxThread {
                 let &file_length = &file.read_to_end(&mut file_bytes)?;
 
                 let file_id = build_file_id(file_name_str, &file_bytes[..file_length]);
+                info!("id for {file_name_str}: {}", const_hex::encode(file_id));
                 if file_id != transfer.file_id {
                     continue;
                 }
@@ -177,12 +181,14 @@ impl TxThread {
             }
 
             let payload = match found_file {
-                true => Payload::FileSenderResponseOk,
-                false => Payload::FileSenderResponseDeniedUnknown,
+                true => Payload::FileSenderResponseOk(transfer.session_id),
+                false => Payload::FileSenderResponseDeniedUnknown(transfer.session_id),
             };
             info!("sending {payload:?} to {initiator_addr}");
             let packet = build_packet_for_payload(payload)?;
             send_packet_wait_for_ack(&packet, &initiator_addr)?;
+            transfer.waiting_to_send_file_sender_response = false;
+            transfer.to_file()?;
         }
 
         Ok(())
@@ -240,20 +246,38 @@ fn build_packet_for_payload(payload: Payload) -> Result<Packet, DgetError> {
             payload_buffer.resize(file_query_response.size_in_bytes(), 0u8);
             file_query_response.to_bytes_buffer(&mut payload_buffer)?;
         }
-        Payload::FileQueryResponseDeniedUnknown => {}
-        Payload::FileQueryResponseDeniedTooManyResults => {}
+        Payload::FileQueryResponseDeniedUnknown(query_id) => {
+            payload_buffer.resize(query_id.size_in_bytes(), 0u8);
+            query_id.to_bytes_buffer(&mut payload_buffer)?;
+        }
+        Payload::FileQueryResponseDeniedTooManyResults(query_id) => {
+            payload_buffer.resize(query_id.size_in_bytes(), 0u8);
+            query_id.to_bytes_buffer(&mut payload_buffer)?;
+        }
         Payload::FileSenderRequest(file_sender_request) => {
             payload_buffer.resize(file_sender_request.size_in_bytes(), 0u8);
             file_sender_request.to_bytes_buffer(&mut payload_buffer)?;
         }
-        Payload::FileSenderResponseOk => {}
-        Payload::FileSenderResponseDeniedUnknown => {}
+        Payload::FileSenderResponseOk(session_id) => {
+            payload_buffer.resize(session_id.size_in_bytes(), 0u8);
+            session_id.to_bytes_buffer(&mut payload_buffer)?;
+        }
+        Payload::FileSenderResponseDeniedUnknown(session_id) => {
+            payload_buffer.resize(session_id.size_in_bytes(), 0u8);
+            session_id.to_bytes_buffer(&mut payload_buffer)?;
+        }
         Payload::FileReceiverRequest(file_receiver_request) => {
             payload_buffer.resize(file_receiver_request.size_in_bytes(), 0u8);
             file_receiver_request.to_bytes_buffer(&mut payload_buffer)?;
         }
-        Payload::FileReceiverResponseOk => {}
-        Payload::FileReceiverResponseDeniedUnknown => {}
+        Payload::FileReceiverResponseOk(session_id) => {
+            payload_buffer.resize(session_id.size_in_bytes(), 0u8);
+            session_id.to_bytes_buffer(&mut payload_buffer)?;
+        }
+        Payload::FileReceiverResponseDeniedUnknown(session_id) => {
+            payload_buffer.resize(session_id.size_in_bytes(), 0u8);
+            session_id.to_bytes_buffer(&mut payload_buffer)?;
+        }
         Payload::ChunkTransferRequest(chunk_transfer_request) => {
             payload_buffer.resize(chunk_transfer_request.size_in_bytes(), 0u8);
             chunk_transfer_request.to_bytes_buffer(&mut payload_buffer)?;
@@ -262,7 +286,10 @@ fn build_packet_for_payload(payload: Payload) -> Result<Packet, DgetError> {
             payload_buffer.resize(chunk_transfer_response.size_in_bytes(), 0u8);
             chunk_transfer_response.to_bytes_buffer(&mut payload_buffer)?;
         }
-        Payload::ChunkTransferResponseDeniedUnknown => {}
+        Payload::ChunkTransferResponseDeniedUnknown(session_id) => {
+            payload_buffer.resize(session_id.size_in_bytes(), 0u8);
+            session_id.to_bytes_buffer(&mut payload_buffer)?;
+        }
     }
     let header = Header::for_payload(&payload, &payload_buffer);
     Ok(Packet { header, payload })

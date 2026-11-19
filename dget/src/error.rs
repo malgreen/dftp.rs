@@ -15,6 +15,7 @@ use dftp::{
         PayloadError, chunk_transfer::ChunkTransferError, file_query::FileQueryError,
         file_receiver::FileReceiverError, file_sender::FileSenderError,
     },
+    traits::ByteSerializableError,
 };
 
 use crate::error::DgetError::{DeserializeError, SerializeError};
@@ -45,6 +46,7 @@ pub enum DgetError {
     WrongPeerAddr((IpAddr, IpAddr)),
     FromHexError(FromHexError),
     TransferError(TransferErrorKind),
+    ByteSerializableError(ByteSerializableError),
 }
 
 impl Display for DgetError {
@@ -104,6 +106,9 @@ impl Display for DgetError {
             }
             DgetError::TransferError(transfer_error_kind) => {
                 write!(f, "Transfer error: {transfer_error_kind}")
+            }
+            DgetError::ByteSerializableError(byte_serializable_error) => {
+                write!(f, "Byte serialization error: {byte_serializable_error}")
             }
         }
     }
@@ -197,6 +202,12 @@ impl From<ParseIntError> for DgetError {
 impl From<FromHexError> for DgetError {
     fn from(value: FromHexError) -> Self {
         DgetError::FromHexError(value)
+    }
+}
+
+impl From<ByteSerializableError> for DgetError {
+    fn from(value: ByteSerializableError) -> Self {
+        DgetError::ByteSerializableError(value)
     }
 }
 

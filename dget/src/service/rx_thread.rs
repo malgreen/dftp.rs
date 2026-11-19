@@ -12,6 +12,7 @@ use dftp::{
         file_query::{FileQueryRequest, FileQueryResponse},
         file_sender::FileSenderRequest,
     },
+    session::session_id::SessionId,
     traits::ByteSerializable,
 };
 use log::{error, info, warn};
@@ -42,7 +43,7 @@ impl RxThread {
             // TODO: clean up some duplicate code
             let packet = match Packet::from_bytes(&udp_buffer[0..length]) {
                 Ok(packet) => {
-                    let ack_packet = Self::build_ack_or_nack_packet(false);
+                    let ack_packet = Self::build_ack_or_nack_packet(true);
                     let mut ack_buffer = vec![0u8; ack_packet.size_in_bytes()];
                     if let Err(e) = ack_packet.to_bytes_buffer(&mut ack_buffer) {
                         warn!("could not serialize ACK for {origin} due to {e}");
@@ -56,7 +57,7 @@ impl RxThread {
                 }
                 Err(e) => {
                     error!("packet de-serialization error: {e} -- sending NACK to {origin}");
-                    let nack_packet = Self::build_ack_or_nack_packet(true);
+                    let nack_packet = Self::build_ack_or_nack_packet(false);
                     let mut nack_buffer = vec![0u8; nack_packet.size_in_bytes()];
                     if let Err(e) = nack_packet.to_bytes_buffer(&mut nack_buffer) {
                         warn!("could not serialize NACK for {origin} due to {e}");
@@ -97,22 +98,26 @@ impl RxThread {
                 Payload::FileQueryResponseOk(file_query_response) => {
                     Self::recv_file_query_response_ok(origin.ip(), &file_query_response)
                 }
-                Payload::FileQueryResponseDeniedUnknown => todo!(),
-                Payload::FileQueryResponseDeniedTooManyResults => todo!(),
+                Payload::FileQueryResponseDeniedUnknown(_query_id) => todo!(),
+                Payload::FileQueryResponseDeniedTooManyResults(_query_id) => todo!(),
                 // file sender
                 Payload::FileSenderRequest(file_sender_request) => {
                     Self::recv_file_sender_request(origin.ip(), &file_sender_request)
                 }
-                Payload::FileSenderResponseOk => todo!(),
-                Payload::FileSenderResponseDeniedUnknown => todo!(),
+                Payload::FileSenderResponseOk(session_id) => {
+                    Self::recv_file_sender_response(origin.ip(), session_id, true)
+                }
+                Payload::FileSenderResponseDeniedUnknown(session_id) => {
+                    Self::recv_file_sender_response(origin.ip(), session_id, false)
+                }
                 // file receiver
                 Payload::FileReceiverRequest(_file_receiver_request) => todo!(),
-                Payload::FileReceiverResponseOk => todo!(),
-                Payload::FileReceiverResponseDeniedUnknown => todo!(),
+                Payload::FileReceiverResponseOk(_session_id) => todo!(),
+                Payload::FileReceiverResponseDeniedUnknown(_session_id) => todo!(),
                 // chunk transfer
                 Payload::ChunkTransferRequest(_chunk_transfer_request) => todo!(),
                 Payload::ChunkTransferResponseOk(_chunk_transfer_response) => todo!(),
-                Payload::ChunkTransferResponseDeniedUnknown => todo!(),
+                Payload::ChunkTransferResponseDeniedUnknown(_session_id) => todo!(),
             };
 
             if let Err(e) = result {
@@ -121,11 +126,11 @@ impl RxThread {
         }
     }
 
-    fn build_ack_or_nack_packet(negative: bool) -> Packet {
-        let payload = if negative {
-            Payload::Nack
-        } else {
+    fn build_ack_or_nack_packet(positive: bool) -> Packet {
+        let payload = if positive {
             Payload::Ack
+        } else {
+            Payload::Nack
         };
         let payload_buffer = [];
 
@@ -135,7 +140,7 @@ impl RxThread {
     }
 
     fn recv_file_query_request(
-        origin_ip_addr: IpAddr,
+        from_addr: IpAddr,
         request: &FileQueryRequest,
     ) -> Result<(), DgetError> {
         let query_file_path = Query::get_file_path_from_query_id(&request.query_id)?;
@@ -153,7 +158,7 @@ impl RxThread {
 
         let mut query = match existing_query {
             Some(q) => q,
-            None => Query::from_file_query_request(&origin_ip_addr, request),
+            None => Query::from_file_query_request(&from_addr, request),
         };
 
         query.waiting_to_request = false;
@@ -164,13 +169,13 @@ impl RxThread {
     }
 
     fn recv_file_query_response_ok(
-        origin_ip_addr: IpAddr,
+        from_addr: IpAddr,
         response: &FileQueryResponse,
     ) -> Result<(), DgetError> {
         let query_file_path = Query::get_file_path_from_query_id(&response.query_id)?;
         let mut query = Query::from_file_path(&query_file_path)?;
-        if origin_ip_addr != query.peer_ip_address {
-            return Err(WrongPeerAddr((query.peer_ip_address, origin_ip_addr)));
+        if from_addr != query.peer_ip_address {
+            return Err(WrongPeerAddr((query.peer_ip_address, from_addr)));
         }
         query.response = Some(response.to_owned());
         query.waiting_for_response = false;
@@ -180,7 +185,7 @@ impl RxThread {
     }
 
     fn recv_file_sender_request(
-        from_ip_addr: IpAddr,
+        from_addr: IpAddr,
         request: &FileSenderRequest,
     ) -> Result<(), DgetError> {
         let transfer_file_path = Transfer::get_file_path_from_session_id(&request.session_id)?;
@@ -201,9 +206,22 @@ impl RxThread {
             None => Transfer::from_file_sender_request(request),
         };
 
-        info!("setting initator_addr to {from_ip_addr}");
-        transfer.initiator_addr = Some(from_ip_addr);
+        info!("setting initator_addr to {from_addr}");
+        transfer.initiator_addr = Some(from_addr);
         transfer.am_sender = true;
+        transfer.waiting_to_send_file_sender_response = true;
+        transfer.to_file()?;
+
+        Ok(())
+    }
+
+    fn recv_file_sender_response(
+        from_addr: IpAddr,
+        session_id: SessionId,
+        positive: bool,
+    ) -> Result<(), DgetError> {
+        let mut transfer = Transfer::from_session_id(session_id)?;
+        transfer.sender_responses.insert(from_addr, positive);
         transfer.to_file()?;
 
         Ok(())

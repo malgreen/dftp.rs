@@ -1,4 +1,5 @@
 use std::{
+    collections::{HashMap, HashSet},
     net::IpAddr,
     path::PathBuf,
     time::{SystemTime, UNIX_EPOCH},
@@ -15,6 +16,7 @@ use crate::{core::paths::Paths, error::DgetError, traits::FileSerializable};
 
 #[derive(Serialize, Deserialize)]
 pub struct Transfer {
+    // TODO: remove unused fields
     pub session_id: SessionId,
     pub file_id: FileId,
     pub senders: Vec<IpAddr>,
@@ -31,8 +33,9 @@ pub struct Transfer {
     pub waiting_to_send_file_sender_request: bool,
     pub waiting_to_send_file_sender_response: bool,
     pub waiting_for_file_sender_response: bool,
-    pub senders_requested: Vec<IpAddr>,
-    pub senders_responded: Vec<IpAddr>,
+    pub senders_requested: HashSet<IpAddr>,
+    // pub senders_responded: Vec<IpAddr>, // HashSet<IpAddr, bool>
+    pub sender_responses: HashMap<IpAddr, bool>,
     pub file_sender_request: Option<FileSenderRequest>,
 
     pub waiting_to_send_file_receiver_request: bool,
@@ -80,8 +83,8 @@ impl Transfer {
             waiting_to_send_file_sender_request: false,
             waiting_to_send_file_sender_response: false,
             waiting_for_file_sender_response: false,
-            senders_requested: vec![],
-            senders_responded: vec![],
+            senders_requested: HashSet::new(),
+            sender_responses: HashMap::new(),
             file_sender_request: Some(file_sender_request),
             waiting_to_send_file_receiver_request: false,
             waiting_to_send_file_receiver_response: false,
@@ -116,8 +119,8 @@ impl Transfer {
             waiting_to_send_file_sender_request: false,
             waiting_to_send_file_sender_response: false,
             waiting_for_file_sender_response: false,
-            senders_requested: vec![],
-            senders_responded: vec![],
+            senders_requested: HashSet::new(),
+            sender_responses: HashMap::new(),
             file_sender_request: Some(request.clone()),
             waiting_to_send_file_receiver_request: false,
             waiting_to_send_file_receiver_response: false,
@@ -127,6 +130,11 @@ impl Transfer {
             file_receiver_request: None,
             missing_chunks: vec![],
         }
+    }
+
+    pub fn from_session_id(session_id: SessionId) -> Result<Self, DgetError> {
+        let transfer_file_path = Self::get_file_path_from_session_id(&session_id)?;
+        Ok(Transfer::from_file_path(&transfer_file_path)?)
     }
 
     pub fn to_file(&self) -> Result<(), DgetError> {
