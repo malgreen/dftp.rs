@@ -27,6 +27,7 @@ pub enum FileReceiverErrorKind {
     RequestDeserializationFileNameInvalidUtf8,
     RequestDeserializationFileHashTreeLengthMisformed,
     RequestDeserializationFileHashTreeMisformed,
+    RequestDeserializationReceiverIndexMisformed,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

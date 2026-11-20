@@ -19,6 +19,7 @@ pub enum FileSenderErrorKind {
     RequestDeserializationSendersMisformed,
     RequestDeserializationReceiversLengthMisformed,
     RequestDeserializationReceiversMisformed,
+    RequestDeserializationSenderIndexMisformed,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

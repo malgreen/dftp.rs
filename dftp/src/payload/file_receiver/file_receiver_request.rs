@@ -21,6 +21,7 @@ use serde::{Deserialize, Serialize};
 pub struct FileReceiverRequest {
     pub session_id: SessionId,
     pub file_id: FileId,
+    pub receiver_id: u8, // should be set after construction
     pub chunk_size: u16,
     pub senders_length: u8,
     pub senders: Box<[u128]>,
@@ -81,6 +82,7 @@ impl FileReceiverRequest {
         Ok(FileReceiverRequest {
             session_id,
             file_id,
+            receiver_id: 0,
             chunk_size,
             senders_length: senders.len() as u8,
             senders: senders.into(),
@@ -99,6 +101,7 @@ impl ByteSerializable<FileReceiverRequest, FileReceiverError> for FileReceiverRe
     fn size_in_bytes(&self) -> usize {
         size_of::<SessionId>()
             + size_of::<FileId>()
+            + size_of::<u8>()
             + size_of::<u16>()
             + size_of::<u8>()
             + (size_of::<u128>() * self.senders_length as usize)
@@ -129,6 +132,9 @@ impl ByteSerializable<FileReceiverRequest, FileReceiverError> for FileReceiverRe
             buffer[idx] = byte;
             idx += 1;
         }
+
+        buffer[idx] = self.receiver_id;
+        idx += 1;
 
         for byte in self.chunk_size.to_le_bytes() {
             buffer[idx] = byte;
@@ -208,6 +214,13 @@ impl ByteSerializable<FileReceiverRequest, FileReceiverError> for FileReceiverRe
             file_id[i] = *byte;
         }
         idx += size_of::<FileId>();
+
+        let Some(&receiver_id) = buffer.get(idx) else {
+            return Err(FileReceiverError {
+                kind: FileReceiverErrorKind::RequestDeserializationReceiverIndexMisformed,
+            });
+        };
+        idx += size_of::<u8>();
 
         let Some(chunk_size_bytes_ref) = buffer.get(idx..idx + size_of::<u16>()) else {
             return Err(FileReceiverError {
@@ -322,6 +335,7 @@ impl ByteSerializable<FileReceiverRequest, FileReceiverError> for FileReceiverRe
         Ok(FileReceiverRequest {
             session_id,
             file_id,
+            receiver_id,
             chunk_size,
             senders_length,
             senders: senders.into(),
@@ -359,6 +373,7 @@ mod tests {
         let file_id = build_file_id(file_name, file_data.as_bytes());
         let chunk_size = 2u16; // 2 bytes chunk size
         let session_id = build_session_id(file_id, chunk_size, timestamp);
+        let receiver_id = 250u8;
         let senders = [Ipv4Addr::new(192, 181, 1, 100).to_ipv6_mapped().to_bits()];
         let receivers = [
             Ipv4Addr::new(192, 181, 1, 125).to_ipv6_mapped().to_bits(),
@@ -370,7 +385,7 @@ mod tests {
         assert_eq!(file_chunks.len(), 14);
         assert_eq!(file_hash_tree.len(), 28);
 
-        let request = FileReceiverRequest::new(
+        let mut request = FileReceiverRequest::new(
             session_id,
             file_id,
             chunk_size,
@@ -381,9 +396,11 @@ mod tests {
             &file_hash_tree,
         )
         .unwrap();
+        request.receiver_id = receiver_id;
 
         assert_eq!(request.session_id, session_id);
         assert_eq!(request.file_id, file_id);
+        assert_eq!(request.receiver_id, receiver_id);
         assert_eq!(request.chunk_size, chunk_size);
         assert_eq!(request.senders_length, senders.len() as u8);
         for i in 0..senders.len() {
@@ -410,6 +427,7 @@ mod tests {
         let file_id = build_file_id(file_name, file_data.as_bytes());
         let chunk_size = 2u16;
         let session_id = build_session_id(file_id, chunk_size, timestamp);
+        let receiver_id = 33u8;
         let senders = [Ipv4Addr::new(192, 181, 1, 100).to_ipv6_mapped().to_bits()];
         let receivers = [
             Ipv4Addr::new(192, 181, 1, 125).to_ipv6_mapped().to_bits(),
@@ -417,7 +435,7 @@ mod tests {
         ];
         let file_chunks = build_file_chunks(file_data.as_bytes(), chunk_size);
         let file_hash_tree = build_file_hash_tree(&file_chunks).unwrap();
-        let request = FileReceiverRequest::new(
+        let mut request = FileReceiverRequest::new(
             session_id,
             file_id,
             chunk_size,
@@ -428,9 +446,11 @@ mod tests {
             &file_hash_tree,
         )
         .unwrap();
+        request.receiver_id = receiver_id;
 
         let size = size_of::<SessionId>()
             + size_of::<FileId>()
+            + size_of::<u8>()
             + size_of::<u16>()
             + size_of::<u8>()
             + (size_of::<u128>() * senders.len())
@@ -447,10 +467,10 @@ mod tests {
     }
 
     #[test]
-    fn test_file_receiver_request_serialize_ok() {}
+    fn test_file_receiver_request_serialize_ok() {} // TODO
 
     #[test]
-    fn test_file_receiver_request_deserialize_ok() {}
+    fn test_file_receiver_request_deserialize_ok() {} // TODO
 
     #[test]
     fn test_file_receiver_request_serialize_and_deserialize_ok() {
@@ -460,6 +480,7 @@ mod tests {
         let file_id = build_file_id(file_name, file_data.as_bytes());
         let chunk_size = 2u16;
         let session_id = build_session_id(file_id, chunk_size, timestamp);
+        let receiver_id = 222u8;
         let senders = [Ipv4Addr::new(192, 181, 1, 100).to_ipv6_mapped().to_bits()];
         let receivers = [
             Ipv4Addr::new(192, 181, 1, 125).to_ipv6_mapped().to_bits(),
@@ -467,7 +488,7 @@ mod tests {
         ];
         let file_chunks = build_file_chunks(file_data.as_bytes(), chunk_size);
         let file_hash_tree = build_file_hash_tree(&file_chunks).unwrap();
-        let request = FileReceiverRequest::new(
+        let mut request = FileReceiverRequest::new(
             session_id,
             file_id,
             chunk_size,
@@ -478,6 +499,7 @@ mod tests {
             &file_hash_tree,
         )
         .unwrap();
+        request.receiver_id = receiver_id;
 
         let mut buffer = vec![0u8; request.size_in_bytes()];
         assert!(request.to_bytes_buffer(&mut buffer).is_ok());
@@ -486,6 +508,7 @@ mod tests {
 
         assert_eq!(deserialized.session_id, session_id);
         assert_eq!(deserialized.file_id, file_id);
+        assert_eq!(deserialized.receiver_id, receiver_id);
         assert_eq!(deserialized.chunk_size, chunk_size);
         assert_eq!(deserialized.senders_length, senders.len() as u8);
         assert_eq!(deserialized.senders, senders.into());

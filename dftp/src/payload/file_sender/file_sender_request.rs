@@ -18,6 +18,7 @@ use serde::{Deserialize, Serialize};
 pub struct FileSenderRequest {
     pub session_id: SessionId,
     pub file_id: FileId,
+    pub sender_id: u8, // should be set after construction
     pub chunk_size: u16,
     pub senders_length: u8,
     pub senders: Box<[u128]>,
@@ -63,6 +64,7 @@ impl FileSenderRequest {
             senders: senders.into(),
             receivers_length: receivers.len() as u8,
             receivers: receivers.into(),
+            sender_id: 0,
         })
     }
 }
@@ -71,6 +73,7 @@ impl ByteSerializable<FileSenderRequest, FileSenderError> for FileSenderRequest 
     fn size_in_bytes(&self) -> usize {
         size_of::<SessionId>()
             + size_of::<FileId>()
+            + size_of::<u8>()
             + size_of::<u16>()
             + size_of::<u8>()
             + (self.senders_length as usize * size_of::<u128>())
@@ -96,6 +99,9 @@ impl ByteSerializable<FileSenderRequest, FileSenderError> for FileSenderRequest 
             buffer[idx] = byte;
             idx += 1;
         }
+
+        buffer[idx] = self.sender_id;
+        idx += 1;
 
         for byte in self.chunk_size.to_le_bytes() {
             buffer[idx] = byte;
@@ -149,6 +155,13 @@ impl ByteSerializable<FileSenderRequest, FileSenderError> for FileSenderRequest 
             file_id[i] = *byte;
         }
         idx += size_of::<FileId>();
+
+        let Some(&sender_id) = buffer.get(idx) else {
+            return Err(FileSenderError {
+                kind: FileSenderErrorKind::RequestDeserializationSenderIndexMisformed,
+            });
+        };
+        idx += size_of::<u8>();
 
         let Some(chunk_size_bytes_ref) = buffer.get(idx..idx + size_of::<u16>()) else {
             return Err(FileSenderError {
@@ -206,6 +219,7 @@ impl ByteSerializable<FileSenderRequest, FileSenderError> for FileSenderRequest 
         Ok(FileSenderRequest {
             session_id,
             file_id,
+            sender_id,
             chunk_size,
             senders_length,
             senders: senders.into_boxed_slice(),
@@ -274,6 +288,7 @@ mod tests {
             request.size_in_bytes(),
             size_of::<SessionId>()
                 + size_of::<FileId>()
+                + size_of::<u8>()
                 + size_of::<u16>()
                 + size_of::<u8>()
                 + (senders.len() * size_of::<u128>())
@@ -290,14 +305,16 @@ mod tests {
         let file_id = build_file_id(file_name, file_data.as_bytes());
         let chunk_size = 1024u16;
         let session_id = build_session_id(file_id, chunk_size, timestamp);
+        let sender_id = 23u8;
         let senders = [Ipv4Addr::new(192, 181, 1, 100).to_ipv6_mapped().to_bits()];
         let receivers = [
             Ipv4Addr::new(192, 181, 1, 125).to_ipv6_mapped().to_bits(),
             Ipv4Addr::new(192, 181, 1, 175).to_ipv6_mapped().to_bits(),
         ];
 
-        let request =
+        let mut request =
             FileSenderRequest::new(session_id, file_id, chunk_size, &senders, &receivers).unwrap();
+        request.sender_id = sender_id;
 
         let mut buffer = vec![0u8; request.size_in_bytes()];
         request.to_bytes_buffer(&mut buffer).unwrap();
@@ -308,6 +325,9 @@ mod tests {
 
         assert_eq!(buffer[idx..idx + size_of::<FileId>()], file_id);
         idx += size_of::<FileId>();
+
+        assert_eq!(buffer[idx], sender_id);
+        idx += size_of::<u8>();
 
         let mut chunk_size_bytes = [0u8; size_of::<u16>()];
         chunk_size_bytes[0] = buffer[idx];
@@ -347,6 +367,7 @@ mod tests {
         let file_name = "MyFileName.txt";
         let file_data = "My file's data is this text.";
         let file_id = build_file_id(file_name, file_data.as_bytes());
+        let sender_id = 15u8;
         let chunk_size = 1024u16;
         let session_id = build_session_id(file_id, chunk_size, timestamp);
         let senders = [Ipv4Addr::new(192, 181, 1, 100).to_ipv6_mapped().to_bits()];
@@ -362,6 +383,7 @@ mod tests {
         for byte in file_id {
             buffer.push(byte);
         }
+        buffer.push(sender_id);
         for byte in chunk_size.to_le_bytes() {
             buffer.push(byte);
         }
@@ -382,6 +404,7 @@ mod tests {
 
         assert_eq!(deserialized.session_id, session_id);
         assert_eq!(deserialized.file_id, file_id);
+        assert_eq!(deserialized.sender_id, sender_id);
         assert_eq!(deserialized.chunk_size, chunk_size);
 
         assert_eq!(deserialized.senders_length, senders.len() as u8);
@@ -409,8 +432,9 @@ mod tests {
             Ipv4Addr::new(192, 181, 1, 175).to_ipv6_mapped().to_bits(),
         ];
 
-        let request =
+        let mut request =
             FileSenderRequest::new(session_id, file_id, chunk_size, &senders, &receivers).unwrap();
+        request.sender_id = 29;
 
         let mut buffer = vec![0u8; request.size_in_bytes()];
         request.to_bytes_buffer(&mut buffer).unwrap();
@@ -419,6 +443,7 @@ mod tests {
 
         assert_eq!(request.session_id, deserialized.session_id);
         assert_eq!(request.file_id, deserialized.file_id);
+        assert_eq!(request.sender_id, deserialized.sender_id);
         assert_eq!(request.chunk_size, deserialized.chunk_size);
         assert_eq!(request.senders_length, deserialized.senders_length);
         assert_eq!(request.senders[0], deserialized.senders[0]);
