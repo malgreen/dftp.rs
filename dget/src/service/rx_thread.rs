@@ -10,6 +10,7 @@ use dftp::{
     payload::{
         Payload,
         file_query::{FileQueryRequest, FileQueryResponse},
+        file_receiver::FileReceiverRequest,
         file_sender::FileSenderRequest,
     },
     session::session_id::SessionId,
@@ -28,7 +29,7 @@ pub struct RxThread;
 impl RxThread {
     pub fn run() {
         // NOTE: unwraps are used for unrecoverable errors
-        let udp_socket = UdpSocket::bind("127.0.0.1:34254").unwrap();
+        let udp_socket = UdpSocket::bind("0.0.0.0:34254").unwrap();
         let mut udp_buffer = [0u8; u16::MAX as usize];
         loop {
             let (length, origin) = match udp_socket.recv_from(&mut udp_buffer) {
@@ -111,8 +112,12 @@ impl RxThread {
                     Self::recv_file_sender_response(origin.ip(), session_id, false)
                 }
                 // file receiver
-                Payload::FileReceiverRequest(_file_receiver_request) => todo!(),
-                Payload::FileReceiverResponseOk(_session_id) => todo!(),
+                Payload::FileReceiverRequest(file_receiver_request) => {
+                    Self::recv_file_receiver_request(origin.ip(), &file_receiver_request)
+                }
+                Payload::FileReceiverResponseOk(session_id) => {
+                    Self::recv_file_receiver_response(origin.ip(), session_id, true)
+                }
                 Payload::FileReceiverResponseDeniedUnknown(_session_id) => todo!(),
                 // chunk transfer
                 Payload::ChunkTransferRequest(_chunk_transfer_request) => todo!(),
@@ -202,7 +207,10 @@ impl RxThread {
         };
 
         let mut transfer = match existing_transfer {
-            Some(t) => t,
+            Some(mut t) => {
+                t.update_from_file_sender_request(request);
+                t
+            }
             None => Transfer::from_file_sender_request(request),
         };
 
@@ -221,7 +229,60 @@ impl RxThread {
         positive: bool,
     ) -> Result<(), DgetError> {
         let mut transfer = Transfer::from_session_id(session_id)?;
-        transfer.sender_responses.insert(from_addr, positive);
+        // transfer.sender_responses.insert(from_addr, positive);
+        if !positive {
+            transfer.senders.remove(&from_addr);
+        }
+        transfer.to_file()?;
+
+        Ok(())
+    }
+
+    fn recv_file_receiver_request(
+        from_addr: IpAddr,
+        request: &FileReceiverRequest,
+    ) -> Result<(), DgetError> {
+        let transfer_file_path = Transfer::get_file_path_from_session_id(&request.session_id)?;
+
+        // TODO: can probably be put into a function?
+        let existing_transfer = match Transfer::from_file_path(&transfer_file_path) {
+            Ok(t) => Some(t),
+            Err(e) => match e {
+                DgetError::IoError(e) => match e.kind() {
+                    std::io::ErrorKind::NotFound => None,
+                    _ => return Err(e.into()),
+                },
+                _ => return Err(e),
+            },
+        };
+
+        let mut transfer = match existing_transfer {
+            Some(mut t) => {
+                t.update_from_file_receiver_request(request);
+                t
+            }
+            None => Transfer::from_file_receiver_request(request),
+        };
+
+        transfer.am_receiver = true;
+        // transfer.waiting_to_send_file_receiver_response = true;
+        transfer.senders_need_response.insert(from_addr);
+        transfer.to_file()?;
+
+        Ok(())
+    }
+
+    fn recv_file_receiver_response(
+        from_addr: IpAddr,
+        session_id: SessionId,
+        positive: bool,
+    ) -> Result<(), DgetError> {
+        let mut transfer = Transfer::from_session_id(session_id)?;
+        // transfer.receiver_responses.insert(from_addr, positive);
+        if !positive {
+            transfer.receivers.remove(&from_addr);
+        }
+        // transfer.
         transfer.to_file()?;
 
         Ok(())

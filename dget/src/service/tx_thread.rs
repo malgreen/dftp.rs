@@ -3,7 +3,7 @@ use std::{
     fs::{OpenOptions, read_dir},
     io::Read,
     net::{IpAddr, SocketAddr, UdpSocket},
-    path::Path,
+    path::{Path, PathBuf},
     sync::mpsc::{self},
     time::Duration,
 };
@@ -138,7 +138,8 @@ impl TxThread {
             if transfer.senders_requested != transfer.senders
                 && let Some(request) = &transfer.file_sender_request
             {
-                // i.e. if not all senders have been sent a FileSenderRequest
+                // i.e. if the senders requested is different to the actual senders
+                transfer.senders_requested = HashSet::new();
                 let payload = Payload::FileSenderRequest(request.clone());
                 let packet = build_packet_for_payload(payload)?;
                 for &sender in &transfer.senders {
@@ -147,57 +148,92 @@ impl TxThread {
                     transfer.senders_requested.insert(sender);
                 }
                 transfer.to_file()?;
-            } else if HashSet::<IpAddr>::from_iter(transfer.sender_responses.keys().copied())
-                == transfer.senders
+            }
+        }
+        if transfer.am_sender {
+            if transfer.waiting_to_send_file_sender_response {
+                let Some(initiator_addr) = transfer.initiator_addr else {
+                    return Err(TransferError(TransferErrorKind::MissingInitiatorAddress));
+                };
+                let mut found_file_path: Option<PathBuf> = None;
+                let mut found_file = false; // TODO: unnecessary, just use found_file_path
+                for file_path in Register::from_register_file_path()?.files {
+                    let Some(file_name_str) = file_path.file_name().unwrap_or_default().to_str()
+                    else {
+                        warn!("{:?} contains invalid unicode", file_path.file_name());
+                        continue;
+                    };
+                    // TODO: the register should probably be a map of file ids to files
+                    // this is way too inefficient
+                    let mut file = OpenOptions::new()
+                        .read(true)
+                        .write(false)
+                        .create(false)
+                        .open(&file_path)?;
+
+                    let mut file_bytes = vec![];
+                    let &file_length = &file.read_to_end(&mut file_bytes)?;
+
+                    let file_id = build_file_id(file_name_str, &file_bytes[..file_length]);
+                    info!("id for {file_name_str}: {}", const_hex::encode(file_id));
+                    if file_id != transfer.file_id {
+                        continue;
+                    }
+                    found_file = true;
+                    found_file_path = Some(file_path);
+                }
+
+                let payload = match found_file {
+                    true => Payload::FileSenderResponseOk(transfer.session_id),
+                    false => Payload::FileSenderResponseDeniedUnknown(transfer.session_id),
+                };
+                info!("sending {payload:?} to {initiator_addr}");
+                let packet = build_packet_for_payload(payload)?;
+                send_packet_wait_for_ack(&packet, &initiator_addr)?;
+                transfer.waiting_to_send_file_sender_response = false;
+                if found_file {
+                    transfer.sender_file_path = found_file_path;
+                    transfer.waiting_to_send_file_receiver_request = true; // TODO
+                    transfer.file_receiver_request = Some(transfer.build_file_receiver_request()?);
+                }
+                transfer.to_file()?;
+            } else if transfer.waiting_to_send_file_receiver_request
+                && let Some(file_receiver_request) = &transfer.file_receiver_request
                 && transfer.receivers_requested != transfer.receivers
             {
-                // i.e. if all senders have responded and not all receivers have been requested
-
-                // 1. remove non-positive senders from transfer.senders?
-                // 2. send FileReceiverRequests to all receivers?
-                // TODO: what should receivers do if they cannot reach a sender? do they try another receiver? another sender?
-            }
-        }
-        if transfer.am_sender && transfer.waiting_to_send_file_sender_response {
-            let Some(initiator_addr) = transfer.initiator_addr else {
-                return Err(TransferError(TransferErrorKind::MissingInitiatorAddress));
-            };
-            let mut found_file = false;
-            for file_path in Register::from_register_file_path()?.files {
-                let Some(file_name_str) = file_path.file_name().unwrap_or_default().to_str() else {
-                    warn!("{:?} contains invalid unicode", file_path.file_name());
-                    continue;
-                };
-                // TODO: the register should probably be a map of file ids to files
-                // this is way too inefficient
-                let mut file = OpenOptions::new()
-                    .read(true)
-                    .write(false)
-                    .create(false)
-                    .open(&file_path)?;
-
-                let mut file_bytes = vec![];
-                let &file_length = &file.read_to_end(&mut file_bytes)?;
-
-                let file_id = build_file_id(file_name_str, &file_bytes[..file_length]);
-                info!("id for {file_name_str}: {}", const_hex::encode(file_id));
-                if file_id != transfer.file_id {
-                    continue;
+                // i.e. if receivers need to be sent a request (either new or to update)
+                transfer.receivers_requested = HashSet::new();
+                let payload = Payload::FileReceiverRequest(file_receiver_request.clone());
+                let packet = build_packet_for_payload(payload)?;
+                for &receiver in &transfer.receivers {
+                    info!("sending FileReceiverRequest to {receiver}");
+                    send_packet_wait_for_ack(&packet, &receiver)?;
+                    transfer.receivers_requested.insert(receiver);
                 }
-                found_file = true;
+                transfer.to_file()?;
             }
-
-            let payload = match found_file {
-                true => Payload::FileSenderResponseOk(transfer.session_id),
-                false => Payload::FileSenderResponseDeniedUnknown(transfer.session_id),
-            };
-            info!("sending {payload:?} to {initiator_addr}");
-            let packet = build_packet_for_payload(payload)?;
-            send_packet_wait_for_ack(&packet, &initiator_addr)?;
-            transfer.waiting_to_send_file_sender_response = false;
-            transfer.to_file()?;
         }
 
+        if transfer.am_receiver {
+            if transfer.senders_need_response.len() > 0 {
+                // what should a receiver check? if there is enough disk space?
+                let payload = Payload::FileReceiverResponseOk(transfer.session_id);
+                let packet = build_packet_for_payload(payload)?;
+                let mut senders_responded_to: HashSet<IpAddr> = HashSet::new();
+                for sender in &transfer.senders_need_response {
+                    info!("sending FileReceiverResponseOk to {sender}");
+                    send_packet_wait_for_ack(&packet, &sender)?;
+                    senders_responded_to.insert(*sender);
+                }
+                for sender in senders_responded_to {
+                    transfer.senders_need_response.remove(&sender);
+                }
+
+                transfer.to_file()?;
+            } else if transfer.missing_chunks.len() > 0 {
+                // time to start requesting some chunks
+            }
+        }
         Ok(())
     }
 }

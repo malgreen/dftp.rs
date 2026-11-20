@@ -1,4 +1,4 @@
-(A) implement transfer command
+(A) IPv6 addresses are currently unsupported (due to problems binding)
 
 (C) use size_of_val() instead of size_of::<type>()?
 

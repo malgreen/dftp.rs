@@ -9,6 +9,7 @@ use std::{
 use clap::parser::MatchesError;
 use const_hex::FromHexError;
 use dftp::{
+    file::file_hash_tree::FileHashTreeError,
     header::HeaderError,
     packet::PacketError,
     payload::{
@@ -47,6 +48,7 @@ pub enum DgetError {
     FromHexError(FromHexError),
     TransferError(TransferErrorKind),
     ByteSerializableError(ByteSerializableError),
+    FileHashTreeError(FileHashTreeError),
 }
 
 impl Display for DgetError {
@@ -109,6 +111,9 @@ impl Display for DgetError {
             }
             DgetError::ByteSerializableError(byte_serializable_error) => {
                 write!(f, "Byte serialization error: {byte_serializable_error}")
+            }
+            DgetError::FileHashTreeError(file_hash_tree_error) => {
+                write!(f, "File hash tree error: {file_hash_tree_error:?}")
             }
         }
     }
@@ -208,6 +213,12 @@ impl From<FromHexError> for DgetError {
 impl From<ByteSerializableError> for DgetError {
     fn from(value: ByteSerializableError) -> Self {
         DgetError::ByteSerializableError(value)
+    }
+}
+
+impl From<FileHashTreeError> for DgetError {
+    fn from(value: FileHashTreeError) -> Self {
+        DgetError::FileHashTreeError(value)
     }
 }
 
@@ -321,12 +332,24 @@ impl Display for TransferCommandErrorKind {
 #[derive(Debug)]
 pub enum TransferErrorKind {
     MissingInitiatorAddress,
+    MissingFilePath,
+    FileSizeTooBigForU64(usize),
+    FileNameEmpty,
+    FileNameInvalidUnicode,
 }
 
 impl Display for TransferErrorKind {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             TransferErrorKind::MissingInitiatorAddress => write!(f, "Missing initiator_addr"),
+            TransferErrorKind::MissingFilePath => write!(f, "Missing file path"),
+            TransferErrorKind::FileSizeTooBigForU64(file_size) => {
+                write!(f, "File size too big for u64: {file_size}")
+            }
+            TransferErrorKind::FileNameEmpty => write!(f, "No file name"),
+            TransferErrorKind::FileNameInvalidUnicode => {
+                write!(f, "File name contains invalid unicode")
+            }
         }
     }
 }

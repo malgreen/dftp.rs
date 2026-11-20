@@ -1,18 +1,24 @@
 use std::{
     collections::{HashMap, HashSet},
+    fs::OpenOptions,
+    io::Read,
     net::IpAddr,
     path::PathBuf,
     time::{SystemTime, UNIX_EPOCH},
 };
 
 use dftp::{
-    file::file_id::FileId,
+    file::{file_chunk::build_file_chunks, file_hash_tree::build_file_hash_tree, file_id::FileId},
     payload::{file_receiver::FileReceiverRequest, file_sender::FileSenderRequest},
     session::session_id::{SessionId, build_session_id},
 };
 use serde::{Deserialize, Serialize};
 
-use crate::{core::paths::Paths, error::DgetError, traits::FileSerializable};
+use crate::{
+    core::paths::Paths,
+    error::{DgetError, TransferErrorKind},
+    traits::FileSerializable,
+};
 
 #[derive(Serialize, Deserialize)]
 pub struct Transfer {
@@ -27,8 +33,7 @@ pub struct Transfer {
     pub am_receiver: bool,  // set to true if a FileReceiverRequest is received
     pub am_initiator: bool, // set to true if constructing a new transfer
     pub initiator_addr: Option<IpAddr>, // only needed for non-initiators
-
-    pub src_file_path: Option<PathBuf>,
+    pub sender_file_path: Option<PathBuf>, // used by senders
 
     pub waiting_to_send_file_sender_request: bool,
     pub waiting_to_send_file_sender_response: bool,
@@ -41,6 +46,7 @@ pub struct Transfer {
     pub waiting_to_send_file_receiver_response: bool,
     pub waiting_for_file_receiver_response: bool,
     pub receivers_requested: HashSet<IpAddr>,
+    pub senders_need_response: HashSet<IpAddr>,
     pub receiver_responses: HashMap<IpAddr, bool>,
     pub file_receiver_request: Option<FileReceiverRequest>,
 
@@ -80,7 +86,7 @@ impl Transfer {
             am_receiver: false,
             am_initiator: true,
             initiator_addr: None,
-            src_file_path: None,
+            sender_file_path: None,
             waiting_to_send_file_sender_request: false,
             waiting_to_send_file_sender_response: false,
             waiting_for_file_sender_response: false,
@@ -96,6 +102,7 @@ impl Transfer {
             missing_chunks: HashSet::new(),
             ok_senders: HashSet::new(),
             ok_receivers: HashSet::new(),
+            senders_need_response: HashSet::new(),
         })
     }
 
@@ -103,18 +110,10 @@ impl Transfer {
         Transfer {
             session_id: request.session_id,
             file_id: request.file_id,
-            senders: request
-                .senders
-                .iter()
-                .map(|s| IpAddr::from(s.to_le_bytes()))
-                .collect(),
-            receivers: request
-                .receivers
-                .iter()
-                .map(|r| IpAddr::from(r.to_le_bytes()))
-                .collect(),
+            senders: u128_boxed_slice_to_ip_addr_hash_set(&request.senders),
+            receivers: u128_boxed_slice_to_ip_addr_hash_set(&request.receivers),
             chunk_size: request.chunk_size,
-            src_file_path: None,
+            sender_file_path: None,
             am_sender: false,
             am_receiver: false,
             am_initiator: false,
@@ -134,7 +133,97 @@ impl Transfer {
             missing_chunks: HashSet::new(),
             ok_senders: HashSet::new(),
             ok_receivers: HashSet::new(),
+            senders_need_response: HashSet::new(),
         }
+    }
+
+    pub fn update_from_file_sender_request(&mut self, request: &FileSenderRequest) {
+        self.senders = u128_boxed_slice_to_ip_addr_hash_set(&request.senders);
+        self.receivers = u128_boxed_slice_to_ip_addr_hash_set(&request.receivers);
+    }
+
+    pub fn from_file_receiver_request(request: &FileReceiverRequest) -> Self {
+        Transfer {
+            session_id: request.session_id,
+            file_id: request.file_id,
+            senders: u128_boxed_slice_to_ip_addr_hash_set(&request.senders),
+            receivers: u128_boxed_slice_to_ip_addr_hash_set(&request.receivers),
+            chunk_size: request.chunk_size,
+            sender_file_path: None,
+            am_sender: false,
+            am_receiver: false,
+            am_initiator: false,
+            initiator_addr: None,
+            waiting_to_send_file_sender_request: false,
+            waiting_to_send_file_sender_response: false,
+            waiting_for_file_sender_response: false,
+            senders_requested: HashSet::new(),
+            sender_responses: HashMap::new(),
+            file_sender_request: None,
+            waiting_to_send_file_receiver_request: false,
+            waiting_to_send_file_receiver_response: false,
+            waiting_for_file_receiver_response: false,
+            receivers_requested: HashSet::new(),
+            receiver_responses: HashMap::new(),
+            file_receiver_request: Some(request.clone()),
+            missing_chunks: HashSet::new(),
+            ok_senders: HashSet::new(),
+            ok_receivers: HashSet::new(),
+            senders_need_response: HashSet::new(),
+        }
+    }
+
+    pub fn update_from_file_receiver_request(&mut self, request: &FileReceiverRequest) {
+        self.senders = u128_boxed_slice_to_ip_addr_hash_set(&request.senders);
+        self.receivers = u128_boxed_slice_to_ip_addr_hash_set(&request.receivers);
+    }
+
+    pub fn build_file_receiver_request(&self) -> Result<FileReceiverRequest, DgetError> {
+        let Some(file_path) = &self.sender_file_path else {
+            return Err(DgetError::TransferError(TransferErrorKind::MissingFilePath));
+        };
+
+        let mut file = OpenOptions::new()
+            .read(true)
+            .write(false)
+            .create(false)
+            .open(&file_path)?;
+
+        let mut file_buffer = vec![];
+
+        file.lock()?;
+        let file_size = file.read_to_end(&mut file_buffer)?;
+        file.unlock()?;
+
+        let Ok(file_size_u64) = u64::try_from(file_size) else {
+            return Err(DgetError::TransferError(
+                TransferErrorKind::FileSizeTooBigForU64(file_size),
+            ));
+        };
+
+        let Some(file_name_os_str) = file_path.file_name() else {
+            return Err(DgetError::TransferError(TransferErrorKind::FileNameEmpty));
+        };
+
+        let Some(file_name_str) = file_name_os_str.to_str() else {
+            return Err(DgetError::TransferError(
+                TransferErrorKind::FileNameInvalidUnicode,
+            ));
+        };
+
+        let file_chunks = build_file_chunks(&file_buffer, self.chunk_size);
+        let file_hash_tree = build_file_hash_tree(&file_chunks)?;
+
+        Ok(FileReceiverRequest::new(
+            self.session_id,
+            self.file_id,
+            self.chunk_size,
+            &ip_addr_hash_set_to_u128_vec(&self.senders).into_boxed_slice(),
+            &ip_addr_hash_set_to_u128_vec(&self.receivers).into_boxed_slice(),
+            file_size_u64,
+            file_name_str,
+            &file_hash_tree,
+        )?)
     }
 
     pub fn from_session_id(session_id: SessionId) -> Result<Self, DgetError> {
@@ -164,4 +253,15 @@ fn ip_addr_to_u128(ip_addr: &IpAddr) -> u128 {
         IpAddr::V6(ipv6_addr) => ipv6_addr.octets(),
     };
     u128::from_le_bytes(bytes)
+}
+
+fn u128_boxed_slice_to_ip_addr_hash_set(boxed_slice: &[u128]) -> HashSet<IpAddr> {
+    boxed_slice
+        .iter()
+        .map(|u| IpAddr::from(u.to_le_bytes()).to_canonical())
+        .collect()
+}
+
+fn ip_addr_hash_set_to_u128_vec(hash_set: &HashSet<IpAddr>) -> Vec<u128> {
+    hash_set.iter().map(|a| ip_addr_to_u128(a)).collect()
 }
