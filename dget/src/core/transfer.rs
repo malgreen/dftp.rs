@@ -35,6 +35,9 @@ pub struct Transfer {
     pub initiator_addr: Option<IpAddr>, // only needed for non-initiators
     pub sender_file_path: Option<PathBuf>, // used by senders
 
+    pub sender_id: Option<u8>,   // only used when acting as a sender
+    pub receiver_id: Option<u8>, // only used when acting as a receiver
+
     pub waiting_to_send_file_sender_request: bool,
     pub waiting_to_send_file_sender_response: bool,
     pub waiting_for_file_sender_response: bool,
@@ -52,7 +55,11 @@ pub struct Transfer {
 
     pub ok_senders: HashSet<IpAddr>, // senders that have responded with Ok
     pub ok_receivers: HashSet<IpAddr>, // receivers that have responded with Ok
-    pub missing_chunks: HashSet<u64>, // TODO
+
+    pub total_chunk_indices: HashSet<u64>,       // TODO: usage?
+    pub responsible_chunk_indices: HashSet<u64>, // TODO: usage?
+    pub requested_chunk_indices: HashSet<u64>,   // TODO: naming
+    pub downloaded_chunk_indices: HashSet<u64>,  // TODO: naming
 }
 
 impl FileSerializable for Transfer {}
@@ -99,10 +106,15 @@ impl Transfer {
             receivers_requested: HashSet::new(),
             receiver_responses: HashMap::new(),
             file_receiver_request: None,
-            missing_chunks: HashSet::new(),
             ok_senders: HashSet::new(),
             ok_receivers: HashSet::new(),
             senders_need_response: HashSet::new(),
+            total_chunk_indices: HashSet::new(),
+            responsible_chunk_indices: HashSet::new(),
+            downloaded_chunk_indices: HashSet::new(),
+            requested_chunk_indices: HashSet::new(),
+            sender_id: None,
+            receiver_id: None,
         })
     }
 
@@ -130,16 +142,22 @@ impl Transfer {
             receivers_requested: HashSet::new(),
             receiver_responses: HashMap::new(),
             file_receiver_request: None,
-            missing_chunks: HashSet::new(),
             ok_senders: HashSet::new(),
             ok_receivers: HashSet::new(),
             senders_need_response: HashSet::new(),
+            total_chunk_indices: HashSet::new(),
+            responsible_chunk_indices: HashSet::new(),
+            downloaded_chunk_indices: HashSet::new(),
+            requested_chunk_indices: HashSet::new(),
+            sender_id: Some(request.sender_id),
+            receiver_id: None,
         }
     }
 
     pub fn update_from_file_sender_request(&mut self, request: &FileSenderRequest) {
         self.senders = u128_boxed_slice_to_ip_addr_hash_set(&request.senders);
         self.receivers = u128_boxed_slice_to_ip_addr_hash_set(&request.receivers);
+        self.sender_id = Some(request.sender_id);
     }
 
     pub fn from_file_receiver_request(request: &FileReceiverRequest) -> Self {
@@ -166,16 +184,22 @@ impl Transfer {
             receivers_requested: HashSet::new(),
             receiver_responses: HashMap::new(),
             file_receiver_request: Some(request.clone()),
-            missing_chunks: HashSet::new(),
             ok_senders: HashSet::new(),
             ok_receivers: HashSet::new(),
             senders_need_response: HashSet::new(),
+            total_chunk_indices: HashSet::new(),
+            responsible_chunk_indices: HashSet::new(),
+            downloaded_chunk_indices: HashSet::new(),
+            requested_chunk_indices: HashSet::new(),
+            sender_id: None,
+            receiver_id: Some(request.receiver_id),
         }
     }
 
     pub fn update_from_file_receiver_request(&mut self, request: &FileReceiverRequest) {
         self.senders = u128_boxed_slice_to_ip_addr_hash_set(&request.senders);
         self.receivers = u128_boxed_slice_to_ip_addr_hash_set(&request.receivers);
+        self.receiver_id = Some(request.receiver_id);
     }
 
     pub fn build_file_receiver_request(&self) -> Result<FileReceiverRequest, DgetError> {

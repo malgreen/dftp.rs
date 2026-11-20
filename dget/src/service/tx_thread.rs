@@ -9,7 +9,10 @@ use std::{
 };
 
 use dftp::{
-    file::file_id::build_file_id, header::Header, packet::Packet, payload::Payload,
+    file::file_id::build_file_id,
+    header::Header,
+    packet::Packet,
+    payload::{Payload, chunk_transfer::ChunkTransferRequest},
     traits::ByteSerializable,
 };
 use log::{error, info, warn};
@@ -140,9 +143,17 @@ impl TxThread {
             {
                 // i.e. if the senders requested is different to the actual senders
                 transfer.senders_requested = HashSet::new();
-                let payload = Payload::FileSenderRequest(request.clone());
-                let packet = build_packet_for_payload(payload)?;
                 for &sender in &transfer.senders {
+                    let mut request = request.clone();
+                    let Some(sender_index) = get_addr_index_from_u128s(&sender, &request.senders)
+                    else {
+                        return Err(DgetError::TransferError(
+                            TransferErrorKind::AddrIsNotASender(sender),
+                        ));
+                    };
+                    request.sender_id = sender_index as u8; // TODO: unchecked
+                    let payload = Payload::FileSenderRequest(request);
+                    let packet = build_packet_for_payload(payload)?;
                     info!("sending FileSenderRequest to {}", sender);
                     send_packet_wait_for_ack(&packet, &sender)?;
                     transfer.senders_requested.insert(sender);
@@ -203,9 +214,18 @@ impl TxThread {
             {
                 // i.e. if receivers need to be sent a request (either new or to update)
                 transfer.receivers_requested = HashSet::new();
-                let payload = Payload::FileReceiverRequest(file_receiver_request.clone());
-                let packet = build_packet_for_payload(payload)?;
                 for &receiver in &transfer.receivers {
+                    let mut request = file_receiver_request.clone();
+                    let Some(receiver_index) =
+                        get_addr_index_from_u128s(&receiver, &request.receivers)
+                    else {
+                        return Err(DgetError::TransferError(
+                            TransferErrorKind::AddrIsNotAReceiver(receiver),
+                        ));
+                    };
+                    request.receiver_id = receiver_index as u8; // TODO: unchecked
+                    let payload = Payload::FileReceiverRequest(request);
+                    let packet = build_packet_for_payload(payload)?;
                     info!("sending FileReceiverRequest to {receiver}");
                     send_packet_wait_for_ack(&packet, &receiver)?;
                     transfer.receivers_requested.insert(receiver);
@@ -230,8 +250,64 @@ impl TxThread {
                 }
 
                 transfer.to_file()?;
-            } else if transfer.missing_chunks.len() > 0 {
-                // time to start requesting some chunks
+            } else if transfer.requested_chunk_indices != transfer.total_chunk_indices {
+                // i.e. if chunks need to be requested
+                // TODO: there is a more efficient way to do this check, I am guessing
+
+                // 1. send chunk requests to the senders
+                //      the sender distribution is computed by filtering the indices
+                let indices_to_request_from_senders = transfer
+                    .responsible_chunk_indices
+                    .difference(&transfer.requested_chunk_indices)
+                    .map(|i| i.to_owned())
+                    .collect::<HashSet<u64>>();
+                let senders_count = transfer.senders.iter().count() as u64; // TODO: unchecked
+                for (i, sender) in transfer.senders.iter().enumerate() {
+                    let sender_indices: Vec<u64> = indices_to_request_from_senders
+                        .iter()
+                        .filter(|&j| (j + i as u64) % senders_count == 0) // TODO: unchecked
+                        .map(|j| j.to_owned())
+                        .collect();
+                    let request = ChunkTransferRequest::new(transfer.session_id, &sender_indices)?;
+                    let payload = Payload::ChunkTransferRequest(request);
+                    let packet = build_packet_for_payload(payload)?;
+                    send_packet_wait_for_ack(&packet, sender)?;
+                    for chunk_index in sender_indices {
+                        transfer.requested_chunk_indices.insert(chunk_index);
+                    }
+                }
+
+                // 2. construct chunk requests to other receivers
+                //      the receiver distribution is computed
+                //      in order to find out which receivers
+                //      are responsible for which chunk indices
+                let indices_to_request_from_receivers = transfer
+                    .total_chunk_indices
+                    .difference(&transfer.responsible_chunk_indices)
+                    .to_owned()
+                    .map(|i| i.to_owned())
+                    .to_owned()
+                    .collect::<HashSet<u64>>()
+                    .difference(&transfer.requested_chunk_indices)
+                    .map(|i| i.to_owned())
+                    .collect::<HashSet<u64>>();
+
+                let receivers_count = transfer.receivers.iter().count() as u64; // TODO: unchecked
+                for (i, receiver) in transfer.receivers.iter().enumerate() {
+                    let receiver_indices: Vec<u64> = indices_to_request_from_receivers
+                        .iter()
+                        .filter(|&j| (j + i as u64) % receivers_count == 0) // TODO: unchecked
+                        .map(|j| j.to_owned())
+                        .collect();
+                    let request =
+                        ChunkTransferRequest::new(transfer.session_id, &receiver_indices)?;
+                    let payload = Payload::ChunkTransferRequest(request);
+                    let packet = build_packet_for_payload(payload)?;
+                    send_packet_wait_for_ack(&packet, receiver)?;
+                    for chunk_index in receiver_indices {
+                        transfer.requested_chunk_indices.insert(chunk_index);
+                    }
+                }
             }
         }
         Ok(())
@@ -336,4 +412,13 @@ fn build_packet_for_payload(payload: Payload) -> Result<Packet, DgetError> {
     }
     let header = Header::for_payload(&payload, &payload_buffer);
     Ok(Packet { header, payload })
+}
+
+fn get_addr_index_from_u128s(addr: &IpAddr, boxed_slice: &[u128]) -> Option<usize> {
+    let addr_bytes = match addr {
+        IpAddr::V4(ipv4_addr) => ipv4_addr.to_ipv6_mapped().octets(),
+        IpAddr::V6(ipv6_addr) => ipv6_addr.octets(),
+    };
+    let addr_as_u128 = u128::from_le_bytes(addr_bytes);
+    boxed_slice.iter().position(|&a| a == addr_as_u128)
 }

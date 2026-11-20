@@ -1,10 +1,12 @@
 use std::{
+    collections::HashSet,
     net::{IpAddr, UdpSocket},
     thread,
     time::Duration,
 };
 
 use dftp::{
+    file::file_chunk::get_chunk_amount,
     header::Header,
     packet::Packet,
     payload::{
@@ -20,7 +22,10 @@ use log::{error, info, warn};
 
 use crate::{
     core::{query::Query, transfer::Transfer},
-    error::DgetError::{self, WrongPeerAddr},
+    error::{
+        DgetError::{self, WrongPeerAddr},
+        TransferErrorKind,
+    },
     traits::FileSerializable,
 };
 
@@ -264,9 +269,25 @@ impl RxThread {
             None => Transfer::from_file_receiver_request(request),
         };
 
+        let Some(receiver_id) = transfer.receiver_id else {
+            return Err(DgetError::TransferError(
+                TransferErrorKind::TransferMissingReceiverId,
+            ));
+        };
+
         transfer.am_receiver = true;
-        // transfer.waiting_to_send_file_receiver_response = true;
         transfer.senders_need_response.insert(from_addr);
+        let mut chunk_indices = HashSet::<u64>::new();
+        for i in 0..get_chunk_amount(request.file_size, request.chunk_size) {
+            chunk_indices.insert(i);
+        }
+        transfer.total_chunk_indices = chunk_indices;
+        transfer.responsible_chunk_indices = transfer
+            .total_chunk_indices
+            .iter()
+            .filter(|&j| (j + receiver_id as u64) % transfer.senders.iter().count() as u64 == 0) // TODO: unchecked
+            .map(|j| j.to_owned())
+            .collect();
         transfer.to_file()?;
 
         Ok(())

@@ -336,6 +336,10 @@ pub enum TransferErrorKind {
     FileSizeTooBigForU64(usize),
     FileNameEmpty,
     FileNameInvalidUnicode,
+    AddrIsNotASender(IpAddr),
+    AddrIsNotAReceiver(IpAddr),
+    TransferMissingSenderId,
+    TransferMissingReceiverId,
 }
 
 impl Display for TransferErrorKind {
@@ -349,6 +353,16 @@ impl Display for TransferErrorKind {
             TransferErrorKind::FileNameEmpty => write!(f, "No file name"),
             TransferErrorKind::FileNameInvalidUnicode => {
                 write!(f, "File name contains invalid unicode")
+            }
+            TransferErrorKind::AddrIsNotASender(ip_addr) => write!(f, "{ip_addr} is not a sender"),
+            TransferErrorKind::AddrIsNotAReceiver(ip_addr) => {
+                write!(f, "{ip_addr} is not a receiver")
+            }
+            TransferErrorKind::TransferMissingSenderId => {
+                write!(f, "Transfer is missing sender_id")
+            }
+            TransferErrorKind::TransferMissingReceiverId => {
+                write!(f, "Transfer is missing receiver_id")
             }
         }
     }
