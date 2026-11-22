@@ -60,6 +60,8 @@ pub struct Transfer {
     pub responsible_chunk_indices: HashSet<u64>, // TODO: usage?
     pub requested_chunk_indices: HashSet<u64>,   // TODO: naming
     pub downloaded_chunk_indices: HashSet<u64>,  // TODO: naming
+
+    pub chunk_indices_to_send: HashMap<IpAddr, HashSet<u64>>,
 }
 
 impl FileSerializable for Transfer {}
@@ -115,6 +117,7 @@ impl Transfer {
             requested_chunk_indices: HashSet::new(),
             sender_id: None,
             receiver_id: None,
+            chunk_indices_to_send: HashMap::new(),
         })
     }
 
@@ -151,6 +154,7 @@ impl Transfer {
             requested_chunk_indices: HashSet::new(),
             sender_id: Some(request.sender_id),
             receiver_id: None,
+            chunk_indices_to_send: HashMap::new(),
         }
     }
 
@@ -193,6 +197,7 @@ impl Transfer {
             requested_chunk_indices: HashSet::new(),
             sender_id: None,
             receiver_id: Some(request.receiver_id),
+            chunk_indices_to_send: HashMap::new(),
         }
     }
 

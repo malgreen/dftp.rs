@@ -1,5 +1,5 @@
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     fs::{OpenOptions, read_dir},
     io::Read,
     net::{IpAddr, SocketAddr, UdpSocket},
@@ -9,10 +9,13 @@ use std::{
 };
 
 use dftp::{
-    file::file_id::build_file_id,
+    file::{file_chunk::build_file_chunks, file_id::build_file_id},
     header::Header,
     packet::Packet,
-    payload::{Payload, chunk_transfer::ChunkTransferRequest},
+    payload::{
+        Payload,
+        chunk_transfer::{ChunkTransferRequest, ChunkTransferResponse},
+    },
     traits::ByteSerializable,
 };
 use log::{error, info, warn};
@@ -231,6 +234,36 @@ impl TxThread {
                     transfer.receivers_requested.insert(receiver);
                 }
                 transfer.to_file()?;
+            } else if transfer.chunk_indices_to_send.iter().count() > 0
+                && let Some(file_path) = &transfer.sender_file_path
+            {
+                let mut file = OpenOptions::new()
+                    .read(true)
+                    .write(false)
+                    .create(false)
+                    .open(&file_path)?;
+
+                let mut file_buffer = vec![];
+
+                file.lock()?;
+                file.read_to_end(&mut file_buffer)?;
+                file.unlock()?;
+                let file_chunks = build_file_chunks(&file_buffer, transfer.chunk_size);
+                // TODO: optimization?
+                for (addr, indices) in transfer.chunk_indices_to_send {
+                    for index in indices {
+                        let Some(chunk_data) = file_chunks.get(index as usize) else {
+                            // TODO: usize->u64 unchecked cast
+                            return Err(DgetError::TransferError(TransferErrorKind::FileNameEmpty));
+                        };
+                        let response =
+                            ChunkTransferResponse::new(transfer.session_id, index, chunk_data)?;
+                        let payload = Payload::ChunkTransferResponseOk(response);
+                        let packet = build_packet_for_payload(payload)?;
+                        send_packet_wait_for_ack(&packet, &addr);
+                    }
+                }
+                transfer.chunk_indices_to_send = HashMap::new();
             }
         }
 

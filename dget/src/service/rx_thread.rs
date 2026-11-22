@@ -11,6 +11,7 @@ use dftp::{
     packet::Packet,
     payload::{
         Payload,
+        chunk_transfer::ChunkTransferRequest,
         file_query::{FileQueryRequest, FileQueryResponse},
         file_receiver::FileReceiverRequest,
         file_sender::FileSenderRequest,
@@ -125,7 +126,9 @@ impl RxThread {
                 }
                 Payload::FileReceiverResponseDeniedUnknown(_session_id) => todo!(),
                 // chunk transfer
-                Payload::ChunkTransferRequest(_chunk_transfer_request) => todo!(),
+                Payload::ChunkTransferRequest(chunk_transfer_request) => {
+                    Self::recv_chunk_transfer_request(origin.ip(), chunk_transfer_request)
+                }
                 Payload::ChunkTransferResponseOk(_chunk_transfer_response) => todo!(),
                 Payload::ChunkTransferResponseDeniedUnknown(_session_id) => todo!(),
             };
@@ -304,6 +307,24 @@ impl RxThread {
             transfer.receivers.remove(&from_addr);
         }
         // transfer.
+        transfer.to_file()?;
+
+        Ok(())
+    }
+
+    fn recv_chunk_transfer_request(
+        from_addr: IpAddr,
+        request: ChunkTransferRequest,
+    ) -> Result<(), DgetError> {
+        let mut transfer = Transfer::from_session_id(request.session_id)?;
+        let mut chunk_indices_to_send = HashSet::new();
+        for r in request.chunk_indices {
+            chunk_indices_to_send.insert(r);
+        }
+        transfer
+            .chunk_indices_to_send
+            .insert(from_addr, chunk_indices_to_send);
+
         transfer.to_file()?;
 
         Ok(())

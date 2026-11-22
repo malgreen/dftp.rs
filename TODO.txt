@@ -1,6 +1,8 @@
-(A) IPv6 addresses are currently unsupported (due to problems binding)
-
-(C) use size_of_val() instead of size_of::<type>()?
+(A) respond to chunk transfer requests
+(A) respond to chunk transfer response
+(B) refactor: move functions from tx_thread.rs to transfer.rs
+(C) IPv6 addresses are currently unsupported (due to problems binding)
+(D) use size_of_val() instead of size_of::<type>()?
 
 
 dget commands:
