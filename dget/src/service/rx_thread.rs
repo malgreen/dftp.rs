@@ -1,5 +1,7 @@
 use std::{
     collections::HashSet,
+    fs::OpenOptions,
+    io::Write,
     net::{IpAddr, UdpSocket},
     thread,
     time::Duration,
@@ -35,6 +37,7 @@ pub struct RxThread;
 impl RxThread {
     pub fn run() {
         // NOTE: unwraps are used for unrecoverable errors
+        // TODO: use .expect instead
         let udp_socket = UdpSocket::bind("0.0.0.0:34254").unwrap();
         let mut udp_buffer = [0u8; u16::MAX as usize];
         loop {
@@ -129,7 +132,9 @@ impl RxThread {
                 Payload::ChunkTransferRequest(chunk_transfer_request) => {
                     Self::recv_chunk_transfer_request(origin.ip(), chunk_transfer_request)
                 }
-                Payload::ChunkTransferResponseOk(_chunk_transfer_response) => todo!(),
+                Payload::ChunkTransferResponseOk(chunk_transfer_response) => {
+                    Self::recv_chunk_transfer_response_ok(origin.ip(), chunk_transfer_response)
+                }
                 Payload::ChunkTransferResponseDeniedUnknown(_session_id) => todo!(),
             };
 
@@ -331,14 +336,23 @@ impl RxThread {
     }
 
     fn recv_chunk_transfer_response_ok(
-        from_addr: IpAddr,
+        _: IpAddr,
         response: ChunkTransferResponse,
     ) -> Result<(), DgetError> {
-        let mut transfer = Transfer::from_session_id(response.session_id)?;
+        let transfer = Transfer::from_session_id(response.session_id)?;
 
-        // receive a chunk
-        // put the chunk data in a file /data/chunk/<session id>/<chunk index>.chunk
-        // the FS listener picks this up and registers it under transfer.downloaded_chunk_indices
+        let chunk_file_path = transfer.get_chunk_file_path(response.chunk_index)?;
+
+        let mut chunk_file = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .open(&chunk_file_path)?;
+
+        chunk_file.lock()?;
+        chunk_file.set_len(0)?;
+        chunk_file.write_all(&response.chunk_data)?;
+        chunk_file.unlock()?;
 
         Ok(())
     }

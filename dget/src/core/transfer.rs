@@ -1,6 +1,6 @@
 use std::{
     collections::{HashMap, HashSet},
-    fs::OpenOptions,
+    fs::{self, OpenOptions},
     io::Read,
     net::IpAddr,
     path::PathBuf,
@@ -273,6 +273,21 @@ impl Transfer {
 
     pub fn get_file_name_from_session_id(session_id: &SessionId) -> String {
         format!("{}.toml", const_hex::encode(session_id))
+    }
+
+    pub fn get_chunk_dir_path(&self) -> Result<PathBuf, DgetError> {
+        let chunk_dir_path = Paths::new()?
+            .chunks_dir_path
+            .join(const_hex::encode(&self.session_id));
+        fs::create_dir_all(&chunk_dir_path)?;
+
+        Ok(chunk_dir_path)
+    }
+
+    pub fn get_chunk_file_path(&self, chunk_index: u64) -> Result<PathBuf, DgetError> {
+        Ok(self
+            .get_chunk_dir_path()?
+            .join(format!("{chunk_index}.chunk")))
     }
 }
 

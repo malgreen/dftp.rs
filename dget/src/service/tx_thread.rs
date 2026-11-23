@@ -1,6 +1,6 @@
 use std::{
     collections::{HashMap, HashSet},
-    fs::{OpenOptions, read_dir},
+    fs::{self, OpenOptions, read_dir},
     io::Read,
     net::{IpAddr, SocketAddr, UdpSocket},
     path::{Path, PathBuf},
@@ -242,6 +242,7 @@ impl TxThread {
             } else if transfer.chunk_indices_to_send.iter().count() > 0
                 && let Some(file_path) = &transfer.sender_file_path
             {
+                // i.e. should send file chunks
                 let mut file = OpenOptions::new()
                     .read(true)
                     .write(false)
@@ -256,6 +257,7 @@ impl TxThread {
                 let file_chunks = build_file_chunks(&file_buffer, transfer.chunk_size);
                 // TODO: optimization?
                 for (addr, indices) in transfer.chunk_indices_to_send {
+                    info!("sending indices to {addr}");
                     for index in indices {
                         let Some(chunk_data) = file_chunks.get(index as usize) else {
                             // TODO: usize->u64 unchecked cast
@@ -265,15 +267,25 @@ impl TxThread {
                             ChunkTransferResponse::new(transfer.session_id, index, chunk_data)?;
                         let payload = Payload::ChunkTransferResponseOk(response);
                         let packet = build_packet_for_payload(payload)?;
-                        send_packet_wait_for_ack(&packet, &addr);
+                        send_packet_wait_for_ack(&packet, &addr)?;
                     }
                 }
                 transfer.chunk_indices_to_send = HashMap::new();
+                transfer.to_file()?;
             }
         }
 
         if transfer.am_receiver {
-            if transfer.senders_need_response.len() > 0 {
+            if transfer.downloaded_chunk_indices == transfer.total_chunk_indices {
+                // combine file chunks into file buffer
+                // compute file hash tree for that
+                // compare against file hash tree from transfer
+                // if incorrect: remove downloaded chunks from incorrect branches
+                // if correct:   write file buffer to a new file
+                // compute file hash tree.
+                // remove downloaded chunks from any incorrect branches.
+                // if correct, combine file chunks into file
+            } else if transfer.senders_need_response.len() > 0 {
                 // what should a receiver check? if there is enough disk space?
                 let payload = Payload::FileReceiverResponseOk(transfer.session_id);
                 let packet = build_packet_for_payload(payload)?;
@@ -306,6 +318,10 @@ impl TxThread {
                         .filter(|&j| (j + i as u64) % senders_count == 0) // TODO: unchecked
                         .map(|j| j.to_owned())
                         .collect();
+                    if sender_indices.len() < 1 {
+                        info!("skipping ChunkTransferRequest to {sender} with 0 indices");
+                        continue;
+                    }
                     let request = ChunkTransferRequest::new(transfer.session_id, &sender_indices)?;
                     let payload = Payload::ChunkTransferRequest(request);
                     let packet = build_packet_for_payload(payload)?;
@@ -337,6 +353,10 @@ impl TxThread {
                         .filter(|&j| (j + i as u64) % receivers_count == 0) // TODO: unchecked
                         .map(|j| j.to_owned())
                         .collect();
+                    if receiver_indices.len() < 1 {
+                        info!("skipping ChunkTransferRequest to {receiver} with 0 indices");
+                        continue;
+                    }
                     let request =
                         ChunkTransferRequest::new(transfer.session_id, &receiver_indices)?;
                     let payload = Payload::ChunkTransferRequest(request);
@@ -346,12 +366,55 @@ impl TxThread {
                         transfer.requested_chunk_indices.insert(chunk_index);
                     }
                 }
+
+                transfer.to_file()?;
             }
         }
         Ok(())
     }
 
     fn on_chunk_dir_event(chunk_dir_path: &Path) -> Result<(), DgetError> {
+        let Some(dir_name_os_str) = chunk_dir_path.file_name() else {
+            return Err(DgetError::TransferError(
+                TransferErrorKind::ChunkDirectoryPathDoesNotContainName,
+            ));
+        };
+        let Some(dir_name_str) = dir_name_os_str.to_str() else {
+            return Err(DgetError::TransferError(
+                TransferErrorKind::ChunkDirectoryPathDoesContainsInvalidUnicode,
+            ));
+        };
+        let session_id = const_hex::decode(&dir_name_str)?;
+        let Ok(session_id): Result<[u8; 32], _> = session_id.try_into() else {
+            return Err(DgetError::TransferError(
+                TransferErrorKind::ChunkDirectoryPathIsInvalidSessionId(
+                    chunk_dir_path.to_path_buf(),
+                ),
+            ));
+        };
+        let mut transfer = Transfer::from_session_id(session_id)?;
+        for file in fs::read_dir(chunk_dir_path)? {
+            let Ok(file) = file else {
+                warn!("invalid file: '{file:?}'");
+                continue;
+            };
+            let file_path = file.path();
+            let file_stem_string = file_path
+                .file_stem()
+                .unwrap_or_default()
+                .to_str()
+                .unwrap_or("<invalid file name>"); // TODO: should be fine?
+            let Ok(file_stem_u64) = u64::from_str_radix(&file_stem_string, 10) else {
+                warn!("file: '{file_path:?}' cannot be decoded to u64");
+                continue;
+            };
+            if !transfer.total_chunk_indices.contains(&file_stem_u64) {
+                warn!("chunk index: '{file_path:?}' is not in 'total_chunk_indices'");
+                continue;
+            }
+            transfer.downloaded_chunk_indices.insert(file_stem_u64);
+        }
+        transfer.to_file()?;
         Ok(())
     }
 }

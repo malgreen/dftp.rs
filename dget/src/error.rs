@@ -3,6 +3,7 @@ use std::{
     io,
     net::{AddrParseError, IpAddr},
     num::ParseIntError,
+    path::PathBuf,
     time::SystemTimeError,
 };
 
@@ -340,6 +341,9 @@ pub enum TransferErrorKind {
     AddrIsNotAReceiver(IpAddr),
     TransferMissingSenderId,
     TransferMissingReceiverId,
+    ChunkDirectoryPathDoesNotContainName,
+    ChunkDirectoryPathDoesContainsInvalidUnicode,
+    ChunkDirectoryPathIsInvalidSessionId(PathBuf),
 }
 
 impl Display for TransferErrorKind {
@@ -363,6 +367,15 @@ impl Display for TransferErrorKind {
             }
             TransferErrorKind::TransferMissingReceiverId => {
                 write!(f, "Transfer is missing receiver_id")
+            }
+            TransferErrorKind::ChunkDirectoryPathDoesNotContainName => {
+                write!(f, "chunk directory path name is empty")
+            }
+            TransferErrorKind::ChunkDirectoryPathDoesContainsInvalidUnicode => {
+                write!(f, "chunk directory path name contains invalid unicode")
+            }
+            TransferErrorKind::ChunkDirectoryPathIsInvalidSessionId(path_buf) => {
+                write!(f, "decoded session ID for '{path_buf:?}' is invalid")
             }
         }
     }
