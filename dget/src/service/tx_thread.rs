@@ -69,6 +69,11 @@ impl TxThread {
                             _ if event_path_parent == &paths.transfer_dir_path => {
                                 Self::on_transfer_file_event(&event.path)
                             }
+                            _ if let Some(parent_parent) = event_path_parent.parent()
+                                && parent_parent == &paths.chunks_dir_path =>
+                            {
+                                Self::on_chunk_dir_event(event_path_parent)
+                            }
                             _ => {
                                 continue;
                             }
@@ -343,6 +348,10 @@ impl TxThread {
                 }
             }
         }
+        Ok(())
+    }
+
+    fn on_chunk_dir_event(chunk_dir_path: &Path) -> Result<(), DgetError> {
         Ok(())
     }
 }

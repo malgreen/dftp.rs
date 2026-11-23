@@ -11,7 +11,7 @@ use dftp::{
     packet::Packet,
     payload::{
         Payload,
-        chunk_transfer::ChunkTransferRequest,
+        chunk_transfer::{ChunkTransferRequest, ChunkTransferResponse},
         file_query::{FileQueryRequest, FileQueryResponse},
         file_receiver::FileReceiverRequest,
         file_sender::FileSenderRequest,
@@ -326,6 +326,19 @@ impl RxThread {
             .insert(from_addr, chunk_indices_to_send);
 
         transfer.to_file()?;
+
+        Ok(())
+    }
+
+    fn recv_chunk_transfer_response_ok(
+        from_addr: IpAddr,
+        response: ChunkTransferResponse,
+    ) -> Result<(), DgetError> {
+        let mut transfer = Transfer::from_session_id(response.session_id)?;
+
+        // receive a chunk
+        // put the chunk data in a file /data/chunk/<session id>/<chunk index>.chunk
+        // the FS listener picks this up and registers it under transfer.downloaded_chunk_indices
 
         Ok(())
     }
