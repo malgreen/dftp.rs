@@ -9,7 +9,9 @@ use std::{
 };
 
 use dftp::{
-    file::{file_chunk::build_file_chunks, file_id::build_file_id},
+    file::{
+        file_chunk::build_file_chunks, file_hash_tree::build_file_hash_tree, file_id::build_file_id,
+    },
     header::Header,
     packet::Packet,
     payload::{
@@ -277,9 +279,25 @@ impl TxThread {
 
         if transfer.am_receiver {
             if transfer.downloaded_chunk_indices == transfer.total_chunk_indices {
-                // combine file chunks into file buffer
-                // compute file hash tree for that
+                let mut local_file_chunks: Vec<Box<[u8]>> = vec![];
+                for (_, &index) in transfer.downloaded_chunk_indices.iter().enumerate() {
+                    let file_path = transfer.get_chunk_file_path(index)?; // FIXME: this means a new Paths object is constructed for every chunk
+                    let mut file = OpenOptions::new()
+                        .read(true)
+                        .write(false)
+                        .create(false)
+                        .open(file_path)?;
+                    let mut file_buffer = vec![];
+                    file.lock()?;
+                    file.read_to_end(&mut file_buffer)?;
+                    file.unlock()?;
+
+                    local_file_chunks.push(file_buffer.into_boxed_slice());
+                }
                 // compare against file hash tree from transfer
+                let local_file_hash_tree = build_file_hash_tree(&local_file_chunks)?;
+                
+
                 // if incorrect: remove downloaded chunks from incorrect branches
                 // if correct:   write file buffer to a new file
                 // compute file hash tree.

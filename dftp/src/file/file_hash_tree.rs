@@ -63,11 +63,66 @@ fn build_tree_recursive(tree: &mut Vec<H256>, mut start: usize, end: usize) {
     }
 }
 
+pub fn compare_file_hash_trees(
+    a: &FileHashTree,
+    b: &FileHashTree,
+) -> Result<Box<[usize]>, FileHashTreeError> {
+    if a.len() != b.len() {
+        return Err(FileHashTreeError {
+            kind: FileHashTreeErrorKind::TreeComparisonForDifferentSizedTrees,
+        });
+    }
+
+    let mut incorrect_leaf_nodes = vec![];
+
+    // TODO: test please
+    compare_hash_trees_recursive(a, b, 0, &mut incorrect_leaf_nodes);
+
+    Ok(incorrect_leaf_nodes.into_boxed_slice())
+}
+
+// pseudo:
+// fn check(a, b, i, result)
+//   i_left = i * 2 + 1
+//   i_right = i * 2 + 2
+//   if a != b:
+//      if a[i_left]:
+//          check(a, b, i_left, result)
+//      if a[i_right]:
+//          check(a, b, i_right, result)
+//      if !a[i_left] && !a[i_right]:
+//          result.insert(i)
+//
+//
+
+fn compare_hash_trees_recursive(
+    a: &FileHashTree,
+    b: &FileHashTree,
+    i: usize,
+    incorrect_leaf_nodes: &mut Vec<usize>,
+) {
+    let i_left = i * 2 + 1;
+    let i_right = i * 2 + 2;
+    if a[i] != b[i] {
+        if a.get(i_left) != None {
+            compare_hash_trees_recursive(a, b, i_left, incorrect_leaf_nodes);
+        }
+        if a.get(i_right) != None {
+            compare_hash_trees_recursive(a, b, i_right, incorrect_leaf_nodes);
+        }
+        if a.get(i_left) == None && a.get(i_right) == None {
+            // i.e. leaf node
+            incorrect_leaf_nodes.push(i);
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
 pub enum FileHashTreeErrorKind {
     NoChunks,
     TooManyChunks,
+    TreeComparisonForDifferentSizedTrees,
 }
 
 #[derive(Debug)]
