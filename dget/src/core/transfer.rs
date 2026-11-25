@@ -20,6 +20,8 @@ use crate::{
     traits::FileSerializable,
 };
 
+pub const MAX_FILE_HASH_TREE_NODE_COUNT: usize = 1780;
+
 #[derive(Serialize, Deserialize)]
 pub struct Transfer {
     // TODO: remove unused fields
@@ -246,6 +248,12 @@ impl Transfer {
 
         let file_chunks = build_file_chunks(&file_buffer, self.chunk_size);
         let file_hash_tree = build_file_hash_tree(&file_chunks)?;
+
+        if file_hash_tree.len() > MAX_FILE_HASH_TREE_NODE_COUNT {
+            return Err(DgetError::TransferError(
+                TransferErrorKind::FileHashTreeTooLarge(file_hash_tree.len()),
+            ));
+        };
 
         Ok(FileReceiverRequest::new(
             self.session_id,

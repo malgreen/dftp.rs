@@ -20,7 +20,10 @@ use dftp::{
     traits::ByteSerializableError,
 };
 
-use crate::error::DgetError::{DeserializeError, SerializeError};
+use crate::{
+    core::transfer::MAX_FILE_HASH_TREE_NODE_COUNT,
+    error::DgetError::{DeserializeError, SerializeError},
+};
 
 #[derive(Debug)]
 pub enum DgetError {
@@ -344,6 +347,7 @@ pub enum TransferErrorKind {
     ChunkDirectoryPathDoesNotContainName,
     ChunkDirectoryPathDoesContainsInvalidUnicode,
     ChunkDirectoryPathIsInvalidSessionId(PathBuf),
+    FileHashTreeTooLarge(usize),
 }
 
 impl Display for TransferErrorKind {
@@ -376,6 +380,12 @@ impl Display for TransferErrorKind {
             }
             TransferErrorKind::ChunkDirectoryPathIsInvalidSessionId(path_buf) => {
                 write!(f, "decoded session ID for '{path_buf:?}' is invalid")
+            }
+            TransferErrorKind::FileHashTreeTooLarge(len) => {
+                write!(
+                    f,
+                    "file hash tree too large: {len} > {MAX_FILE_HASH_TREE_NODE_COUNT}"
+                )
             }
         }
     }

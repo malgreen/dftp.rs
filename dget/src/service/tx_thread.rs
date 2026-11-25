@@ -339,10 +339,22 @@ impl TxThread {
                     transfer.to_file()?;
                 } else {
                     // if incorrect: remove downloaded chunks from incorrect branches
-                    // TODO: compute chunk index from file hash tree leaf node index
-                    transfer.done = true;
+
+                    // mapping leaf node array index to chunk index is done with:
+                    //      i_chunk = i_node - amount_of_nodes_in_file_hash_tree + amount_of_chunks
+                    let invalid_chunk_indices: HashSet<u64> = wrong_indices
+                        .iter()
+                        .map(|i| {
+                            (i - (receiver_request.file_hash_tree.len())
+                                + transfer.total_chunk_indices.len())
+                                as u64
+                        })
+                        .collect();
+                    for index in &invalid_chunk_indices {
+                        transfer.downloaded_chunk_indices.remove(index);
+                        transfer.requested_chunk_indices.remove(index); // to re-request
+                    }
                     transfer.to_file()?;
-                    todo!();
                 }
             } else if transfer.senders_need_response.len() > 0 {
                 // what should a receiver check? if there is enough disk space?
