@@ -1,12 +1,3 @@
-// how to represent a tree in code?
-// levels as arrays
-// i.e. root is an array of 1 node
-//   [0] [1] [2] [3] [4] [5] [6] [7] [8] [9]
-//     [01]    [23]    [45]    [67]    [89]
-//        [0123]          [4567]       [8989]
-//              [01234567]    2         [89898989]
-//                  [0123456789898989]
-
 use alloc::{boxed::Box, vec::Vec};
 use sha2::{Digest, Sha256};
 
@@ -42,27 +33,33 @@ pub fn build_file_hash_tree(
 fn build_tree_recursive(tree: &mut Vec<H256>, mut start: usize, end: usize) {
     let mut counter = 0;
     while start < end {
-        let left = &tree[start];
-        let right = if start + 1 < end {
-            &tree[start + 1]
-        } else {
-            left
+        let left = tree[start + counter].clone();
+        let right = match tree.get(start + counter + 1) {
+            Some(_) if start + counter + 1 >= end + counter => left.clone(),
+            Some(r) => r.clone(),
+            None => left.clone(),
         };
-        start += 2;
         let mut hasher = Sha256::new();
         hasher.update(left);
         hasher.update(right);
         let parent: H256 = hasher.finalize().into();
-        tree.push(parent);
+        let i_parent = match start {
+            _ if start > 0 => start / 2,
+            _ => 0,
+        };
+        tree.insert(i_parent, parent);
         counter += 1;
+        start += 2;
     }
     if counter == 1 {
         return;
     } else {
-        build_tree_recursive(tree, end, end + counter);
+        build_tree_recursive(tree, 0, counter);
     }
 }
 
+/// Returns the array indices of incorrect leaf nodes.
+/// TODO: should we return the leaf node indices instead?
 pub fn compare_file_hash_trees(
     a: &FileHashTree,
     b: &FileHashTree,
@@ -75,7 +72,6 @@ pub fn compare_file_hash_trees(
 
     let mut incorrect_leaf_nodes = vec![];
 
-    // TODO: test please
     compare_hash_trees_recursive(a, b, 0, &mut incorrect_leaf_nodes);
 
     Ok(incorrect_leaf_nodes.into_boxed_slice())
@@ -132,11 +128,16 @@ pub struct FileHashTreeError {
 
 #[cfg(test)]
 mod tests {
-    use crate::file::{file_chunk::build_file_chunks, file_hash_tree::build_file_hash_tree};
+    use alloc::boxed::Box;
+
+    use crate::file::{
+        file_chunk::build_file_chunks,
+        file_hash_tree::{build_file_hash_tree, compare_file_hash_trees},
+    };
 
     #[test]
     fn build_file_hash_tree_ok() {
-        let file_data = "Hello world! This is my file data.";
+        let file_data = "Hello world! This is my file data."; // length: 34
         let chunk_size = 8u16;
         let chunks = build_file_chunks(file_data.as_bytes(), chunk_size);
         let file_hash_tree = build_file_hash_tree(&chunks).unwrap();
@@ -150,5 +151,24 @@ mod tests {
         let chunks = build_file_chunks(file_data.as_bytes(), chunk_size);
         let file_hash_tree = build_file_hash_tree(&chunks).unwrap();
         assert_eq!(file_hash_tree.len(), 1);
+    }
+
+    #[test]
+    fn compare_file_hash_trees_ok_1() {
+        let chunk_size = 2u16;
+
+        let file_data_a = "Hello world!! This is some data.";
+        let chunks_a = build_file_chunks(file_data_a.as_bytes(), chunk_size);
+        let tree_a = build_file_hash_tree(&chunks_a).unwrap();
+
+        let file_data_b = "Hello world!! This is ???? data.";
+        let chunks_b = build_file_chunks(file_data_b.as_bytes(), chunk_size);
+        let tree_b = build_file_hash_tree(&chunks_b).unwrap();
+
+        assert_ne!(tree_a, tree_b); // sanity check
+
+        let expected_result: Box<[usize]> = vec![26, 27].into_boxed_slice();
+        let actual_result = compare_file_hash_trees(&tree_a, &tree_b).unwrap();
+        assert_eq!(actual_result, expected_result);
     }
 }
