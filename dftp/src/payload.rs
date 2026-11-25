@@ -38,6 +38,8 @@ pub enum Payload {
     FileSenderRequest(FileSenderRequest) = 021,
     FileSenderResponseOk(SessionId) = 022,
     FileSenderResponseDeniedUnknown(SessionId) = 023,
+    FileSenderResponseDeniedUnknownFileId(SessionId) = 024,
+    FileSenderResponseDeniedFileHashTreeTooBig(SessionId) = 025,
 
     // file receiver
     FileReceiverRequest(FileReceiverRequest) = 031,
@@ -62,6 +64,10 @@ impl Payload {
             021 => Payload::FileSenderRequest(FileSenderRequest::from_bytes(buffer)?),
             022 => Payload::FileSenderResponseOk(SessionId::from_bytes(buffer)?),
             023 => Payload::FileSenderResponseDeniedUnknown(SessionId::from_bytes(buffer)?),
+            024 => Payload::FileSenderResponseDeniedUnknownFileId(SessionId::from_bytes(buffer)?),
+            025 => {
+                Payload::FileSenderResponseDeniedFileHashTreeTooBig(SessionId::from_bytes(buffer)?)
+            }
             031 => Payload::FileReceiverRequest(FileReceiverRequest::from_bytes(buffer)?),
             032 => Payload::FileReceiverResponseOk(SessionId::from_bytes(buffer)?),
             033 => Payload::FileReceiverResponseDeniedUnknown(SessionId::from_bytes(buffer)?),
@@ -83,6 +89,8 @@ impl Payload {
             021 => true,
             022 => true,
             023 => true,
+            024 => true,
+            025 => true,
             031 => true,
             032 => true,
             033 => true,
@@ -112,6 +120,8 @@ impl From<&Payload> for u8 {
             Payload::FileSenderRequest(_) => 021,
             Payload::FileSenderResponseOk(_) => 022,
             Payload::FileSenderResponseDeniedUnknown(_) => 023,
+            Payload::FileSenderResponseDeniedUnknownFileId(_) => 024,
+            Payload::FileSenderResponseDeniedFileHashTreeTooBig(_) => 025,
             Payload::FileReceiverRequest(_) => 031,
             Payload::FileReceiverResponseOk(_) => 032,
             Payload::FileReceiverResponseDeniedUnknown(_) => 033,

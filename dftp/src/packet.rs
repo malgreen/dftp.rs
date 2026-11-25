@@ -27,6 +27,12 @@ impl Packet {
             Payload::FileSenderRequest(file_sender_request) => file_sender_request.size_in_bytes(),
             Payload::FileSenderResponseOk(session_id) => session_id.size_in_bytes(),
             Payload::FileSenderResponseDeniedUnknown(session_id) => session_id.size_in_bytes(),
+            Payload::FileSenderResponseDeniedUnknownFileId(session_id) => {
+                session_id.size_in_bytes()
+            }
+            Payload::FileSenderResponseDeniedFileHashTreeTooBig(session_id) => {
+                session_id.size_in_bytes()
+            }
             Payload::FileReceiverRequest(file_receiver_request) => {
                 file_receiver_request.size_in_bytes()
             }
@@ -87,6 +93,12 @@ impl ByteSerializable<Self, PacketError> for Packet {
                 session_id.to_bytes_buffer(&mut buffer[header_size..])?
             }
             Payload::FileSenderResponseDeniedUnknown(session_id) => {
+                session_id.to_bytes_buffer(&mut buffer[header_size..])?
+            }
+            Payload::FileSenderResponseDeniedUnknownFileId(session_id) => {
+                session_id.to_bytes_buffer(&mut buffer[header_size..])?
+            }
+            Payload::FileSenderResponseDeniedFileHashTreeTooBig(session_id) => {
                 session_id.to_bytes_buffer(&mut buffer[header_size..])?
             }
             Payload::FileReceiverRequest(file_receiver_request) => {
