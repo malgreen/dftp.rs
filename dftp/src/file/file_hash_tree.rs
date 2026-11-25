@@ -3,7 +3,6 @@ use sha2::{Digest, Sha256};
 
 /// A 256-bit (8-byte) hash
 pub type H256 = [u8; 32];
-
 pub type FileHashTree = [H256];
 
 pub fn build_file_hash_tree(

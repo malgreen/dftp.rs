@@ -13,6 +13,7 @@ pub struct Paths {
     pub query_dir_path: PathBuf,
     pub transfer_dir_path: PathBuf,
     pub chunks_dir_path: PathBuf,
+    pub downloads_dir: PathBuf,
 }
 
 impl Paths {
@@ -33,12 +34,16 @@ impl Paths {
         let chunks_dir_path = project_dirs.data_dir().join("chunks");
         fs::create_dir_all(&chunks_dir_path)?;
 
+        let downloads_dir = project_dirs.data_dir().join("downloads");
+        fs::create_dir_all(&downloads_dir)?;
+
         Ok(Paths {
             project_dirs,
             register_file_path,
             query_dir_path,
             transfer_dir_path,
             chunks_dir_path,
+            downloads_dir,
         })
     }
 }

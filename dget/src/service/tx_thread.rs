@@ -1,7 +1,7 @@
 use std::{
     collections::{HashMap, HashSet},
     fs::{self, OpenOptions, read_dir},
-    io::Read,
+    io::{Read, Write},
     net::{IpAddr, SocketAddr, UdpSocket},
     path::{Path, PathBuf},
     sync::mpsc::{self},
@@ -10,7 +10,9 @@ use std::{
 
 use dftp::{
     file::{
-        file_chunk::build_file_chunks, file_hash_tree::build_file_hash_tree, file_id::build_file_id,
+        file_chunk::build_file_chunks,
+        file_hash_tree::{build_file_hash_tree, compare_file_hash_trees},
+        file_id::build_file_id,
     },
     header::Header,
     packet::Packet,
@@ -278,9 +280,19 @@ impl TxThread {
         }
 
         if transfer.am_receiver {
-            if transfer.downloaded_chunk_indices == transfer.total_chunk_indices {
+            if !transfer.done
+                && transfer.downloaded_chunk_indices == transfer.total_chunk_indices
+                && let Some(receiver_request) = &transfer.file_receiver_request
+            {
                 let mut local_file_chunks: Vec<Box<[u8]>> = vec![];
-                for (_, &index) in transfer.downloaded_chunk_indices.iter().enumerate() {
+                let mut local_file_indices: Vec<u64> = transfer
+                    .downloaded_chunk_indices
+                    .iter()
+                    .map(|u| *u)
+                    .collect();
+                local_file_indices.sort();
+
+                for (_, &index) in local_file_indices.iter().enumerate() {
                     let file_path = transfer.get_chunk_file_path(index)?; // FIXME: this means a new Paths object is constructed for every chunk
                     let mut file = OpenOptions::new()
                         .read(true)
@@ -296,13 +308,42 @@ impl TxThread {
                 }
                 // compare against file hash tree from transfer
                 let local_file_hash_tree = build_file_hash_tree(&local_file_chunks)?;
-                
 
-                // if incorrect: remove downloaded chunks from incorrect branches
-                // if correct:   write file buffer to a new file
-                // compute file hash tree.
-                // remove downloaded chunks from any incorrect branches.
-                // if correct, combine file chunks into file
+                let wrong_indices = compare_file_hash_trees(
+                    &receiver_request.file_hash_tree,
+                    &local_file_hash_tree,
+                )?;
+
+                if wrong_indices.len() < 1 {
+                    // if correct:   write file buffer to a new file
+                    let mut local_file_buffer: Vec<u8> = vec![];
+                    for chunk in local_file_chunks {
+                        local_file_buffer.append(&mut chunk.into_vec());
+                    }
+                    local_file_buffer.truncate(receiver_request.file_size as usize); // TODO: unchecked
+
+                    let paths = Paths::new()?;
+                    let download_dir = paths.downloads_dir;
+                    let mut local_file = OpenOptions::new()
+                        .read(true)
+                        .write(true)
+                        .create(true)
+                        .open(
+                            download_dir.join(String::from(receiver_request.file_name.clone())),
+                        )?;
+                    local_file.lock()?;
+                    local_file.write_all(&local_file_buffer)?;
+                    local_file.unlock()?;
+
+                    transfer.done = true;
+                    transfer.to_file()?;
+                } else {
+                    // if incorrect: remove downloaded chunks from incorrect branches
+                    // TODO: compute chunk index from file hash tree leaf node index
+                    transfer.done = true;
+                    transfer.to_file()?;
+                    todo!();
+                }
             } else if transfer.senders_need_response.len() > 0 {
                 // what should a receiver check? if there is enough disk space?
                 let payload = Payload::FileReceiverResponseOk(transfer.session_id);
