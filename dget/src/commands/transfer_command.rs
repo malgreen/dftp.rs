@@ -27,7 +27,6 @@ impl CliCommand for TransferCommand {
 
     fn parse(matches: &clap::ArgMatches) -> Result<(), DgetError> {
         let file_id_arg = FileIdArg::parse(&matches)?;
-        println!("{}", const_hex::encode(file_id_arg));
         let senders = FromIpAddrsArg::parse(&matches)?;
         let receivers = ToIpAddrsArg::parse(&matches)?;
         let chunk_size = ChunkSizeArg::parse(&matches)?;
@@ -37,9 +36,13 @@ impl CliCommand for TransferCommand {
 
         transfer.to_file()?;
 
-        // 1. send a FileSenderRequest to first sender
-        // 2. if needed: first sender forwards FileSenderRequest and waits for responses
-        // 3. first sender sends a FileReceiverRequest to first receiver
+        print!(
+            "
+Transfer started for file with id:
+    {}
+Check progress with the `status` command\n\n",
+            const_hex::encode(file_id_arg)
+        );
 
         Ok(())
     }

@@ -1,7 +1,8 @@
 use crate::{
     commands::{
         query_command::QueryCommand, register_command::RegisterCommand,
-        service_command::ServiceCommand, transfer_command::TransferCommand,
+        service_command::ServiceCommand, status_command::StatusCommand,
+        transfer_command::TransferCommand,
     },
     error::{DgetError, RootCommandErrorKind},
     traits::CliCommand,
@@ -28,6 +29,7 @@ fn main() {
         Some((ServiceCommand::NAME, matches)) => ServiceCommand::parse(matches),
         Some((QueryCommand::NAME, matches)) => QueryCommand::parse(matches),
         Some((TransferCommand::NAME, matches)) => TransferCommand::parse(matches),
+        Some((StatusCommand::NAME, matches)) => StatusCommand::parse(matches),
         _ => Err(DgetError::RootCommandError(
             RootCommandErrorKind::UnknownCommand,
         )),

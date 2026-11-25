@@ -1,7 +1,8 @@
 use crate::{
     commands::{
         query_command::QueryCommand, register_command::RegisterCommand,
-        service_command::ServiceCommand, transfer_command::TransferCommand,
+        service_command::ServiceCommand, status_command::StatusCommand,
+        transfer_command::TransferCommand,
     },
     traits::CliCommand,
 };
@@ -9,6 +10,7 @@ use crate::{
 pub mod query_command;
 pub mod register_command;
 pub mod service_command;
+pub mod status_command;
 pub mod transfer_command;
 
 pub fn root_command() -> clap::Command {
@@ -21,4 +23,5 @@ pub fn root_command() -> clap::Command {
         .subcommand(ServiceCommand::build())
         .subcommand(QueryCommand::build())
         .subcommand(TransferCommand::build())
+        .subcommand(StatusCommand::build())
 }
