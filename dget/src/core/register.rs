@@ -67,7 +67,8 @@ impl Register {
         let toml_string = toml::to_string(&self)?;
 
         register_file.lock()?;
-        register_file.set_len(0)?; // TODO: do we need to use .flush() also?
+        register_file.flush()?;
+        register_file.set_len(0)?;
         register_file.write_all(toml_string.as_bytes())?;
         register_file.unlock()?;
 

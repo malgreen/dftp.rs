@@ -24,47 +24,42 @@ pub const MAX_FILE_HASH_TREE_NODE_COUNT: usize = 1780;
 
 #[derive(Serialize, Deserialize)]
 pub struct Transfer {
-    // TODO: remove unused fields
+    // general
     pub session_id: SessionId,
     pub file_id: FileId,
     pub senders: HashSet<IpAddr>,
     pub receivers: HashSet<IpAddr>,
     pub chunk_size: u16,
+    pub done: bool,
 
-    pub am_sender: bool,    // set to true if a FileSenderRequest is received
-    pub am_receiver: bool,  // set to true if a FileReceiverRequest is received
+    // initator-specific
     pub am_initiator: bool, // set to true if constructing a new transfer
-    pub initiator_addr: Option<IpAddr>, // only needed for non-initiators
-    pub sender_file_path: Option<PathBuf>, // used by senders
-
-    pub sender_id: Option<u8>,   // only used when acting as a sender
-    pub receiver_id: Option<u8>, // only used when acting as a receiver
-
-    pub waiting_to_send_file_sender_request: bool,
-    pub waiting_to_send_file_sender_response: bool,
-    pub waiting_for_file_sender_response: bool,
     pub senders_requested: HashSet<IpAddr>,
-    pub sender_responses: HashMap<IpAddr, bool>,
-    pub file_sender_request: Option<FileSenderRequest>,
 
-    pub waiting_to_send_file_receiver_request: bool,
-    pub waiting_to_send_file_receiver_response: bool,
-    pub waiting_for_file_receiver_response: bool,
+    // sender-specific
+    pub am_sender: bool,       // set to true if a FileSenderRequest is received
+    pub sender_id: Option<u8>, // only used when acting as a sender
+    pub sender_file_path: Option<PathBuf>, // used when construcing + sending chunks
+    pub initiator_addr: Option<IpAddr>, // used to respond to FileSenderRequests
+    pub send_file_sender_response: bool,
+    pub send_file_receiver_requests: bool,
     pub receivers_requested: HashSet<IpAddr>,
-    pub senders_need_response: HashSet<IpAddr>,
-    pub receiver_responses: HashMap<IpAddr, bool>,
+    pub outgoing_chunk_indices: HashMap<IpAddr, HashSet<u64>>,
+
+    // receiver-specific
+    pub am_receiver: bool, // set to true if a FileReceiverRequest is received
+    pub receiver_id: Option<u8>, // only used when acting as a receiver
+    pub senders_not_responded: HashSet<IpAddr>,
+
+    // requests
+    pub file_sender_request: Option<FileSenderRequest>,
     pub file_receiver_request: Option<FileReceiverRequest>,
 
-    pub ok_senders: HashSet<IpAddr>, // senders that have responded with Ok
-    pub ok_receivers: HashSet<IpAddr>, // receivers that have responded with Ok
-
-    pub total_chunk_indices: HashSet<u64>,       // TODO: usage?
-    pub responsible_chunk_indices: HashSet<u64>, // TODO: usage?
-    pub requested_chunk_indices: HashSet<u64>,   // TODO: naming
-    pub downloaded_chunk_indices: HashSet<u64>,  // TODO: naming
-
-    pub chunk_indices_to_send: HashMap<IpAddr, HashSet<u64>>,
-    pub done: bool,
+    // chunking info
+    pub total_chunk_indices: HashSet<u64>,
+    pub responsible_chunk_indices: HashSet<u64>,
+    pub requested_chunk_indices: HashSet<u64>,
+    pub downloaded_chunk_indices: HashSet<u64>,
 }
 
 impl FileSerializable for Transfer {}
@@ -99,30 +94,39 @@ impl Transfer {
             am_initiator: true,
             initiator_addr: None,
             sender_file_path: None,
-            waiting_to_send_file_sender_request: false,
-            waiting_to_send_file_sender_response: false,
-            waiting_for_file_sender_response: false,
+            send_file_sender_response: false,
             senders_requested: HashSet::new(),
-            sender_responses: HashMap::new(),
             file_sender_request: Some(file_sender_request),
-            waiting_to_send_file_receiver_request: false,
-            waiting_to_send_file_receiver_response: false,
-            waiting_for_file_receiver_response: false,
+            send_file_receiver_requests: false,
             receivers_requested: HashSet::new(),
-            receiver_responses: HashMap::new(),
             file_receiver_request: None,
-            ok_senders: HashSet::new(),
-            ok_receivers: HashSet::new(),
-            senders_need_response: HashSet::new(),
+            senders_not_responded: HashSet::new(),
             total_chunk_indices: HashSet::new(),
             responsible_chunk_indices: HashSet::new(),
             downloaded_chunk_indices: HashSet::new(),
             requested_chunk_indices: HashSet::new(),
             sender_id: None,
             receiver_id: None,
-            chunk_indices_to_send: HashMap::new(),
+            outgoing_chunk_indices: HashMap::new(),
             done: false,
         })
+    }
+
+    pub fn existing_from_session_id_or_none(
+        session_id: &SessionId,
+    ) -> Result<Option<Transfer>, DgetError> {
+        let transfer_file_path = Transfer::get_file_path_from_session_id(&session_id)?;
+        let existing_transfer = match Transfer::from_file_path(&transfer_file_path) {
+            Ok(t) => Some(t),
+            Err(e) => match e {
+                DgetError::IoError(e) => match e.kind() {
+                    std::io::ErrorKind::NotFound => None,
+                    _ => return Err(e.into()),
+                },
+                _ => return Err(e),
+            },
+        };
+        Ok(existing_transfer)
     }
 
     pub fn from_file_sender_request(request: &FileSenderRequest) -> Self {
@@ -137,28 +141,20 @@ impl Transfer {
             am_receiver: false,
             am_initiator: false,
             initiator_addr: None,
-            waiting_to_send_file_sender_request: false,
-            waiting_to_send_file_sender_response: false,
-            waiting_for_file_sender_response: false,
+            send_file_sender_response: false,
             senders_requested: HashSet::new(),
-            sender_responses: HashMap::new(),
             file_sender_request: Some(request.clone()),
-            waiting_to_send_file_receiver_request: false,
-            waiting_to_send_file_receiver_response: false,
-            waiting_for_file_receiver_response: false,
+            send_file_receiver_requests: false,
             receivers_requested: HashSet::new(),
-            receiver_responses: HashMap::new(),
             file_receiver_request: None,
-            ok_senders: HashSet::new(),
-            ok_receivers: HashSet::new(),
-            senders_need_response: HashSet::new(),
+            senders_not_responded: HashSet::new(),
             total_chunk_indices: HashSet::new(),
             responsible_chunk_indices: HashSet::new(),
             downloaded_chunk_indices: HashSet::new(),
             requested_chunk_indices: HashSet::new(),
             sender_id: Some(request.sender_id),
             receiver_id: None,
-            chunk_indices_to_send: HashMap::new(),
+            outgoing_chunk_indices: HashMap::new(),
             done: false,
         }
     }
@@ -181,28 +177,20 @@ impl Transfer {
             am_receiver: false,
             am_initiator: false,
             initiator_addr: None,
-            waiting_to_send_file_sender_request: false,
-            waiting_to_send_file_sender_response: false,
-            waiting_for_file_sender_response: false,
+            send_file_sender_response: false,
             senders_requested: HashSet::new(),
-            sender_responses: HashMap::new(),
             file_sender_request: None,
-            waiting_to_send_file_receiver_request: false,
-            waiting_to_send_file_receiver_response: false,
-            waiting_for_file_receiver_response: false,
+            send_file_receiver_requests: false,
             receivers_requested: HashSet::new(),
-            receiver_responses: HashMap::new(),
             file_receiver_request: Some(request.clone()),
-            ok_senders: HashSet::new(),
-            ok_receivers: HashSet::new(),
-            senders_need_response: HashSet::new(),
+            senders_not_responded: HashSet::new(),
             total_chunk_indices: HashSet::new(),
             responsible_chunk_indices: HashSet::new(),
             downloaded_chunk_indices: HashSet::new(),
             requested_chunk_indices: HashSet::new(),
             sender_id: None,
             receiver_id: Some(request.receiver_id),
-            chunk_indices_to_send: HashMap::new(),
+            outgoing_chunk_indices: HashMap::new(),
             done: false,
         }
     }

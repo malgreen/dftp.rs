@@ -36,9 +36,9 @@ pub struct RxThread;
 
 impl RxThread {
     pub fn run() {
-        // NOTE: unwraps are used for unrecoverable errors
-        // TODO: use .expect instead
-        let udp_socket = UdpSocket::bind("0.0.0.0:34254").unwrap();
+        // NOTE: expects are used for unrecoverable errors
+        let udp_socket =
+            UdpSocket::bind("0.0.0.0:34254").expect("should be able to bind to port 34254");
         let mut udp_buffer = [0u8; u16::MAX as usize];
         loop {
             let (length, origin) = match udp_socket.recv_from(&mut udp_buffer) {
@@ -212,18 +212,7 @@ impl RxThread {
         from_addr: IpAddr,
         request: &FileSenderRequest,
     ) -> Result<(), DgetError> {
-        let transfer_file_path = Transfer::get_file_path_from_session_id(&request.session_id)?;
-
-        let existing_transfer = match Transfer::from_file_path(&transfer_file_path) {
-            Ok(t) => Some(t),
-            Err(e) => match e {
-                DgetError::IoError(e) => match e.kind() {
-                    std::io::ErrorKind::NotFound => None,
-                    _ => return Err(e.into()),
-                },
-                _ => return Err(e),
-            },
-        };
+        let existing_transfer = Transfer::existing_from_session_id_or_none(&request.session_id)?;
 
         let mut transfer = match existing_transfer {
             Some(mut t) => {
@@ -236,7 +225,7 @@ impl RxThread {
         info!("setting initator_addr to {from_addr}");
         transfer.initiator_addr = Some(from_addr);
         transfer.am_sender = true;
-        transfer.waiting_to_send_file_sender_response = true;
+        transfer.send_file_sender_response = true;
         transfer.to_file()?;
 
         Ok(())
@@ -248,7 +237,6 @@ impl RxThread {
         positive: bool,
     ) -> Result<(), DgetError> {
         let mut transfer = Transfer::from_session_id(session_id)?;
-        // transfer.sender_responses.insert(from_addr, positive);
         if !positive {
             transfer.senders.remove(&from_addr);
             transfer.senders_requested.remove(&from_addr);
@@ -262,19 +250,7 @@ impl RxThread {
         from_addr: IpAddr,
         request: &FileReceiverRequest,
     ) -> Result<(), DgetError> {
-        let transfer_file_path = Transfer::get_file_path_from_session_id(&request.session_id)?;
-
-        // TODO: can probably be put into a function?
-        let existing_transfer = match Transfer::from_file_path(&transfer_file_path) {
-            Ok(t) => Some(t),
-            Err(e) => match e {
-                DgetError::IoError(e) => match e.kind() {
-                    std::io::ErrorKind::NotFound => None,
-                    _ => return Err(e.into()),
-                },
-                _ => return Err(e),
-            },
-        };
+        let existing_transfer = Transfer::existing_from_session_id_or_none(&request.session_id)?;
 
         let mut transfer = match existing_transfer {
             Some(mut t) => {
@@ -291,7 +267,7 @@ impl RxThread {
         };
 
         transfer.am_receiver = true;
-        transfer.senders_need_response.insert(from_addr);
+        transfer.senders_not_responded.insert(from_addr);
         let mut chunk_indices = HashSet::<u64>::new();
         for i in 0..get_chunk_amount(request.file_size, request.chunk_size) {
             chunk_indices.insert(i);
@@ -317,6 +293,7 @@ impl RxThread {
         // transfer.receiver_responses.insert(from_addr, positive);
         if !positive {
             transfer.receivers.remove(&from_addr);
+            transfer.receivers_requested.remove(&from_addr);
         }
         // transfer.
         transfer.to_file()?;
@@ -334,7 +311,7 @@ impl RxThread {
             chunk_indices_to_send.insert(r);
         }
         transfer
-            .chunk_indices_to_send
+            .outgoing_chunk_indices
             .insert(from_addr, chunk_indices_to_send);
 
         transfer.to_file()?;

@@ -44,8 +44,8 @@ pub struct TxThread;
 
 impl TxThread {
     pub fn run() {
-        // NOTE: unwraps are used for unrecoverable errors
-        let paths = Paths::new().unwrap();
+        // NOTE: expects are used for unrecoverable errors
+        let paths = Paths::new().expect("should be able to get project paths");
 
         info!("checking: {:?}", paths.project_dirs.data_dir());
         if let Err(e) = Self::on_query_dir_event(&paths.query_dir_path) {
@@ -54,12 +54,13 @@ impl TxThread {
 
         let (tx, rx) = mpsc::channel();
 
-        let mut debouncer = new_debouncer(Duration::from_millis(500), tx).unwrap();
+        let mut debouncer = new_debouncer(Duration::from_millis(500), tx)
+            .expect("should be able to create a new notify debouncer");
 
         debouncer
             .watcher()
             .watch(paths.project_dirs.data_dir(), RecursiveMode::Recursive)
-            .unwrap();
+            .expect("should be able to watch the data directory");
 
         info!("watching: {:?}", paths.project_dirs.data_dir());
         for notify_result in rx {
@@ -182,7 +183,7 @@ impl TxThread {
             }
         }
         if transfer.am_sender {
-            if transfer.waiting_to_send_file_sender_response {
+            if transfer.send_file_sender_response {
                 let Some(initiator_addr) = transfer.initiator_addr else {
                     return Err(TransferError(TransferErrorKind::MissingInitiatorAddress));
                 };
@@ -235,14 +236,14 @@ impl TxThread {
                 };
                 let packet = build_packet_for_payload(payload)?;
                 send_packet_wait_for_ack(&packet, &initiator_addr)?;
-                transfer.waiting_to_send_file_sender_response = false;
+                transfer.send_file_sender_response = false;
                 if ok {
                     transfer.sender_file_path = found_file_path;
-                    transfer.waiting_to_send_file_receiver_request = true; // TODO
+                    transfer.send_file_receiver_requests = true; // TODO
                     transfer.file_receiver_request = Some(transfer.build_file_receiver_request()?);
                 };
                 transfer.to_file()?;
-            } else if transfer.waiting_to_send_file_receiver_request
+            } else if transfer.send_file_receiver_requests
                 && let Some(file_receiver_request) = &transfer.file_receiver_request
                 && transfer.receivers_requested != transfer.receivers
             {
@@ -265,7 +266,7 @@ impl TxThread {
                     transfer.receivers_requested.insert(receiver);
                 }
                 transfer.to_file()?;
-            } else if transfer.chunk_indices_to_send.iter().count() > 0
+            } else if transfer.outgoing_chunk_indices.iter().count() > 0
                 && let Some(file_path) = &transfer.sender_file_path
             {
                 // i.e. should send file chunks
@@ -282,7 +283,7 @@ impl TxThread {
                 file.unlock()?;
                 let file_chunks = build_file_chunks(&file_buffer, transfer.chunk_size);
                 // TODO: optimization?
-                for (addr, indices) in transfer.chunk_indices_to_send {
+                for (addr, indices) in transfer.outgoing_chunk_indices {
                     info!("sending indices to {addr}");
                     for index in indices {
                         let Some(chunk_data) = file_chunks.get(index as usize) else {
@@ -296,7 +297,7 @@ impl TxThread {
                         send_packet_wait_for_ack(&packet, &addr)?;
                     }
                 }
-                transfer.chunk_indices_to_send = HashMap::new();
+                transfer.outgoing_chunk_indices = HashMap::new();
                 transfer.to_file()?;
             }
         }
@@ -377,18 +378,18 @@ impl TxThread {
                     }
                     transfer.to_file()?;
                 }
-            } else if transfer.senders_need_response.len() > 0 {
+            } else if transfer.senders_not_responded.len() > 0 {
                 // what should a receiver check? if there is enough disk space?
                 let payload = Payload::FileReceiverResponseOk(transfer.session_id);
                 let packet = build_packet_for_payload(payload)?;
                 let mut senders_responded_to: HashSet<IpAddr> = HashSet::new();
-                for sender in &transfer.senders_need_response {
+                for sender in &transfer.senders_not_responded {
                     info!("sending FileReceiverResponseOk to {sender}");
                     send_packet_wait_for_ack(&packet, &sender)?;
                     senders_responded_to.insert(*sender);
                 }
                 for sender in senders_responded_to {
-                    transfer.senders_need_response.remove(&sender);
+                    transfer.senders_not_responded.remove(&sender);
                 }
 
                 transfer.to_file()?;
@@ -501,7 +502,7 @@ impl TxThread {
                 continue;
             };
             if !transfer.total_chunk_indices.contains(&file_stem_u64) {
-                warn!("chunk index: '{file_path:?}' is not in 'total_chunk_indices'");
+                warn!("chunk index: '{file_stem_u64:?}' is not in 'total_chunk_indices'");
                 continue;
             }
             transfer.downloaded_chunk_indices.insert(file_stem_u64);

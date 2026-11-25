@@ -30,10 +30,7 @@ impl CliCommand for TransferCommand {
         let senders = FromIpAddrsArg::parse(&matches)?;
         let receivers = ToIpAddrsArg::parse(&matches)?;
         let chunk_size = ChunkSizeArg::parse(&matches)?;
-        let mut transfer = Transfer::new(file_id_arg, senders, receivers, chunk_size)?;
-
-        transfer.waiting_to_send_file_sender_request = true;
-
+        let transfer = Transfer::new(file_id_arg, senders, receivers, chunk_size)?;
         transfer.to_file()?;
 
         print!(

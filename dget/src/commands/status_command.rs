@@ -38,6 +38,8 @@ impl CliCommand for StatusCommand {
             let mut status = "\x1b[42mACTIVE:\x1b[m Ok"; // green background
             if transfer.senders.len() < 1 {
                 status = "\x1b[41mINACTIVE:\x1b[m Not enough senders"; // red background
+            } else if transfer.done {
+                status = "\x1b[44mDONE\x1b[m"; // blue background
             }
             // TODO: this is not properly formatted
             println!(

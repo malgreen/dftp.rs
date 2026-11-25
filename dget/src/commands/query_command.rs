@@ -69,14 +69,15 @@ impl CliCommand for QueryCommand {
 
         let (tx, rx) = mpsc::channel();
 
-        let mut debouncer = new_debouncer(Duration::from_millis(100), tx).expect("asd"); // TODO
+        let mut debouncer = new_debouncer(Duration::from_millis(100), tx)
+            .expect("should be able to create a new notify debouncer");
 
         let query_file_path = Query::get_file_path_from_query_id(&query.request.query_id)?;
 
         debouncer
             .watcher()
             .watch(&query_file_path, RecursiveMode::Recursive)
-            .expect("msg"); // TODO
+            .expect("should be able to watch the query's file");
 
         let mut done = false;
         let mut sent_request = !query.waiting_to_request;
@@ -91,7 +92,7 @@ impl CliCommand for QueryCommand {
 
             match rx.try_recv() {
                 Ok(events) => {
-                    let events = events.unwrap(); // TODO
+                    let events = events.expect("should be able to read notify events");
                     for event in events {
                         let Some(file_name_str) =
                             event.path.file_name().unwrap_or_default().to_str()
