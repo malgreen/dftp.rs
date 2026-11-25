@@ -120,6 +120,12 @@ impl RxThread {
                 Payload::FileSenderResponseDeniedUnknown(session_id) => {
                     Self::recv_file_sender_response(origin.ip(), session_id, false)
                 }
+                Payload::FileSenderResponseDeniedUnknownFileId(session_id) => {
+                    Self::recv_file_sender_response(origin.ip(), session_id, false)
+                }
+                Payload::FileSenderResponseDeniedFileHashTreeTooBig(session_id) => {
+                    Self::recv_file_sender_response(origin.ip(), session_id, false)
+                }
                 // file receiver
                 Payload::FileReceiverRequest(file_receiver_request) => {
                     Self::recv_file_receiver_request(origin.ip(), &file_receiver_request)
@@ -245,6 +251,7 @@ impl RxThread {
         // transfer.sender_responses.insert(from_addr, positive);
         if !positive {
             transfer.senders.remove(&from_addr);
+            transfer.senders_requested.remove(&from_addr);
         }
         transfer.to_file()?;
 

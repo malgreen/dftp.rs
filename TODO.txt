@@ -1,4 +1,5 @@
-(A) check file hash tree when all chunks are downloaded
+(A) give user feedback after starting a transfer (like with queries)
+(A) for now, if a file hash tree's size is above max (1780), it returns a negative sender response. in the future, it should be supported, but the tree should cut off at height=11, so multiple chunks may be requested if only one is wrong.
 (B) refactor: move functions from tx_thread.rs to transfer.rs
 (C) IPv6 addresses are currently unsupported (due to problems binding)
 (E) use size_of_val() instead of size_of::<type>()?
@@ -9,7 +10,7 @@ dget commands:
 dget service {install, start, stop, uninstall}
 dget register {add, remove} "path to file or dir"
 dget query "*regex string*" --from "ip.ip.ip.ip"
-dget download --id "file id" --from ["ip.ip.ip.ip", "ip.ip.ip.ip"] --to ["ip.ip.ip.ip"] 
-dget upload --id "file id" --from ["ip.ip.ip.ip"] --to ["ip.ip.ip.ip", "ip.ip.ip.ip"] 
-dget transfer --id --from 
+dget download --id "file id" --from ["ip.ip.ip.ip", "ip.ip.ip.ip"] --to ["ip.ip.ip.ip"]
+dget upload --id "file id" --from ["ip.ip.ip.ip"] --to ["ip.ip.ip.ip", "ip.ip.ip.ip"]
+dget transfer --id --from
 dget service install (dget s install)

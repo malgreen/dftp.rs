@@ -27,7 +27,12 @@ use notify::RecursiveMode;
 use notify_debouncer_mini::new_debouncer;
 
 use crate::{
-    core::{paths::Paths, query::Query, register::Register, transfer::Transfer},
+    core::{
+        paths::Paths,
+        query::Query,
+        register::Register,
+        transfer::{MAX_FILE_HASH_TREE_NODE_COUNT, Transfer},
+    },
     error::{
         DgetError::{self, TransferError, WrongPeerAddr},
         TransferErrorKind,
@@ -148,6 +153,9 @@ impl TxThread {
     fn on_transfer_file_event(transfer_file_path: &Path) -> Result<(), DgetError> {
         info!("handling event for transfer file: '{transfer_file_path:?}'");
         let mut transfer = Transfer::from_file_path(transfer_file_path)?;
+        if transfer.done {
+            return Ok(());
+        }
 
         if transfer.am_initiator {
             if transfer.senders_requested != transfer.senders
@@ -178,8 +186,11 @@ impl TxThread {
                 let Some(initiator_addr) = transfer.initiator_addr else {
                     return Err(TransferError(TransferErrorKind::MissingInitiatorAddress));
                 };
+
+                let mut payload =
+                    Payload::FileSenderResponseDeniedUnknownFileId(transfer.session_id);
                 let mut found_file_path: Option<PathBuf> = None;
-                let mut found_file = false; // TODO: unnecessary, just use found_file_path
+
                 for file_path in Register::from_register_file_path()?.files {
                     let Some(file_name_str) = file_path.file_name().unwrap_or_default().to_str()
                     else {
@@ -202,23 +213,34 @@ impl TxThread {
                     if file_id != transfer.file_id {
                         continue;
                     }
-                    found_file = true;
+                    let file_hash_tree = build_file_hash_tree(&build_file_chunks(
+                        &file_bytes[..file_length],
+                        transfer.chunk_size,
+                    ))?;
+                    if file_hash_tree.len() > MAX_FILE_HASH_TREE_NODE_COUNT {
+                        payload = Payload::FileSenderResponseDeniedFileHashTreeTooBig(
+                            transfer.session_id,
+                        );
+                    } else {
+                        payload = Payload::FileSenderResponseOk(transfer.session_id);
+                    }
                     found_file_path = Some(file_path);
+                    break;
                 }
 
-                let payload = match found_file {
-                    true => Payload::FileSenderResponseOk(transfer.session_id),
-                    false => Payload::FileSenderResponseDeniedUnknown(transfer.session_id),
-                };
                 info!("sending {payload:?} to {initiator_addr}");
+                let ok = match payload {
+                    Payload::FileSenderResponseOk(_) => true,
+                    _ => false,
+                };
                 let packet = build_packet_for_payload(payload)?;
                 send_packet_wait_for_ack(&packet, &initiator_addr)?;
                 transfer.waiting_to_send_file_sender_response = false;
-                if found_file {
+                if ok {
                     transfer.sender_file_path = found_file_path;
                     transfer.waiting_to_send_file_receiver_request = true; // TODO
                     transfer.file_receiver_request = Some(transfer.build_file_receiver_request()?);
-                }
+                };
                 transfer.to_file()?;
             } else if transfer.waiting_to_send_file_receiver_request
                 && let Some(file_receiver_request) = &transfer.file_receiver_request
@@ -280,8 +302,7 @@ impl TxThread {
         }
 
         if transfer.am_receiver {
-            if !transfer.done
-                && transfer.downloaded_chunk_indices == transfer.total_chunk_indices
+            if transfer.downloaded_chunk_indices == transfer.total_chunk_indices
                 && let Some(receiver_request) = &transfer.file_receiver_request
             {
                 let mut local_file_chunks: Vec<Box<[u8]>> = vec![];
@@ -558,6 +579,14 @@ fn build_packet_for_payload(payload: Payload) -> Result<Packet, DgetError> {
             session_id.to_bytes_buffer(&mut payload_buffer)?;
         }
         Payload::FileSenderResponseDeniedUnknown(session_id) => {
+            payload_buffer.resize(session_id.size_in_bytes(), 0u8);
+            session_id.to_bytes_buffer(&mut payload_buffer)?;
+        }
+        Payload::FileSenderResponseDeniedUnknownFileId(session_id) => {
+            payload_buffer.resize(session_id.size_in_bytes(), 0u8);
+            session_id.to_bytes_buffer(&mut payload_buffer)?;
+        }
+        Payload::FileSenderResponseDeniedFileHashTreeTooBig(session_id) => {
             payload_buffer.resize(session_id.size_in_bytes(), 0u8);
             session_id.to_bytes_buffer(&mut payload_buffer)?;
         }

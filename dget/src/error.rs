@@ -20,10 +20,7 @@ use dftp::{
     traits::ByteSerializableError,
 };
 
-use crate::{
-    core::transfer::MAX_FILE_HASH_TREE_NODE_COUNT,
-    error::DgetError::{DeserializeError, SerializeError},
-};
+use crate::error::DgetError::{DeserializeError, SerializeError};
 
 #[derive(Debug)]
 pub enum DgetError {
@@ -301,14 +298,14 @@ impl Display for ServiceCommandErrorKind {
 pub enum QueryCommandErrorKind {
     MissingIpArg,
     UnknownFileTypeArg,
-    MissingResponse,
+    // MissingResponse,
 }
 impl Display for QueryCommandErrorKind {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             QueryCommandErrorKind::MissingIpArg => write!(f, "Missing IP Address argument"),
             QueryCommandErrorKind::UnknownFileTypeArg => write!(f, "Unknown file type argument"),
-            QueryCommandErrorKind::MissingResponse => write!(f, "Response is missing from file"),
+            // QueryCommandErrorKind::MissingResponse => write!(f, "Response is missing from file"),
         }
     }
 }
@@ -342,12 +339,12 @@ pub enum TransferErrorKind {
     FileNameInvalidUnicode,
     AddrIsNotASender(IpAddr),
     AddrIsNotAReceiver(IpAddr),
-    TransferMissingSenderId,
+    // TransferMissingSenderId,
     TransferMissingReceiverId,
     ChunkDirectoryPathDoesNotContainName,
     ChunkDirectoryPathDoesContainsInvalidUnicode,
     ChunkDirectoryPathIsInvalidSessionId(PathBuf),
-    FileHashTreeTooLarge(usize),
+    // FileHashTreeTooLarge(usize),
 }
 
 impl Display for TransferErrorKind {
@@ -366,9 +363,9 @@ impl Display for TransferErrorKind {
             TransferErrorKind::AddrIsNotAReceiver(ip_addr) => {
                 write!(f, "{ip_addr} is not a receiver")
             }
-            TransferErrorKind::TransferMissingSenderId => {
-                write!(f, "Transfer is missing sender_id")
-            }
+            // TransferErrorKind::TransferMissingSenderId => {
+            //     write!(f, "Transfer is missing sender_id")
+            // }
             TransferErrorKind::TransferMissingReceiverId => {
                 write!(f, "Transfer is missing receiver_id")
             }
@@ -380,13 +377,12 @@ impl Display for TransferErrorKind {
             }
             TransferErrorKind::ChunkDirectoryPathIsInvalidSessionId(path_buf) => {
                 write!(f, "decoded session ID for '{path_buf:?}' is invalid")
-            }
-            TransferErrorKind::FileHashTreeTooLarge(len) => {
-                write!(
-                    f,
-                    "file hash tree too large: {len} > {MAX_FILE_HASH_TREE_NODE_COUNT}"
-                )
-            }
+            } // TransferErrorKind::FileHashTreeTooLarge(len) => {
+              //     write!(
+              //         f,
+              //         "file hash tree too large: {len} > {MAX_FILE_HASH_TREE_NODE_COUNT}"
+              //     )
+              // }
         }
     }
 }
