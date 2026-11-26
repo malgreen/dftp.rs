@@ -383,7 +383,7 @@ mod tests {
         let file_hash_tree = build_file_hash_tree(&file_chunks).unwrap();
         // sanity check for file hash tree
         assert_eq!(file_chunks.len(), 14);
-        assert_eq!(file_hash_tree.len(), 28);
+        assert_eq!(file_hash_tree.len(), 31); // non-divisible-by-2 trees are padded
 
         let mut request = FileReceiverRequest::new(
             session_id,

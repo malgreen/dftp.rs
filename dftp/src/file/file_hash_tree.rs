@@ -20,9 +20,13 @@ pub fn build_file_hash_tree(
     for chunk in file_chunks {
         file_hash_tree.push(Sha256::digest(chunk).into());
     }
-    let leaf_amount = file_hash_tree.len();
+    // pad leaves with zero blocks until it is a multiple of 2 (binary)
+    while (file_hash_tree.len() as f64).log2().fract() != 0.0 {
+        file_hash_tree.push([0u8; 32]);
+    }
 
     if file_hash_tree.len() > 1 {
+        let leaf_amount = file_hash_tree.len();
         build_tree_recursive(&mut file_hash_tree, 0, leaf_amount);
     }
 
@@ -73,11 +77,16 @@ pub fn compare_file_hash_trees(
 
     compare_hash_trees_recursive(tree_a, tree_b, 0, &mut incorrect_leaf_nodes);
 
+    let mut padded_chunk_count = chunk_count;
+    while (padded_chunk_count as f64).log2().fract() != 0.0 {
+        padded_chunk_count += 1
+    }
+
     // map array indices to chunk indices
-    //  formula: i_chunk = chunk_count + i_node - node_count
+    //  formula: i_leaf = chunk_count + i_node - node_count
     let result: Box<[usize]> = incorrect_leaf_nodes
         .iter()
-        .map(|i| i + chunk_count - (tree_a.len()))
+        .map(|i| i + padded_chunk_count - (tree_a.len()))
         .collect();
 
     Ok(result)
@@ -142,12 +151,12 @@ mod tests {
     };
 
     #[test]
-    fn build_file_hash_tree_ok() {
+    fn build_file_hash_tree_ok_not_divisible_by_2() {
         let file_data = "Hello world! This is my file data."; // length: 34
         let chunk_size = 8u16;
         let chunks = build_file_chunks(file_data.as_bytes(), chunk_size);
         let file_hash_tree = build_file_hash_tree(&chunks).unwrap();
-        assert_eq!(file_hash_tree.len(), 11);
+        assert_eq!(file_hash_tree.len(), 15); // because leaves are padded
     }
 
     #[test]
@@ -160,10 +169,10 @@ mod tests {
     }
 
     #[test]
-    fn compare_file_hash_trees_ok_1() {
+    fn compare_file_hash_trees_ok_divisible_by_2() {
         let chunk_size = 2u16;
 
-        let file_data_a = "Hello world!! This is some data.";
+        let file_data_a = "Hello world!! This is some data."; // lengtH: 32
         let chunks_a = build_file_chunks(file_data_a.as_bytes(), chunk_size);
         let tree_a = build_file_hash_tree(&chunks_a).unwrap();
 
@@ -174,6 +183,25 @@ mod tests {
         assert_ne!(tree_a, tree_b); // sanity check
 
         let expected_result: Box<[usize]> = vec![11, 12].into_boxed_slice();
+        let actual_result = compare_file_hash_trees(&tree_a, &tree_b, chunks_a.len()).unwrap();
+        assert_eq!(actual_result, expected_result);
+    }
+
+    #[test]
+    fn compare_file_hash_trees_ok_not_divisible_by_2() {
+        let chunk_size = 2u16;
+
+        let file_data_a = "Hello world! This is my file data."; // length: 34
+        let chunks_a = build_file_chunks(file_data_a.as_bytes(), chunk_size);
+        let tree_a = build_file_hash_tree(&chunks_a).unwrap();
+
+        let file_data_b = "Hello world! This is my ???? data."; // length: 34
+        let chunks_b = build_file_chunks(file_data_b.as_bytes(), chunk_size);
+        let tree_b = build_file_hash_tree(&chunks_b).unwrap();
+
+        assert_ne!(tree_a, tree_b); // sanity check
+
+        let expected_result: Box<[usize]> = vec![12, 13].into_boxed_slice();
         let actual_result = compare_file_hash_trees(&tree_a, &tree_b, chunks_a.len()).unwrap();
         assert_eq!(actual_result, expected_result);
     }
