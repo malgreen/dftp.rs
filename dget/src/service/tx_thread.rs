@@ -334,6 +334,7 @@ impl TxThread {
                 let wrong_indices = compare_file_hash_trees(
                     &receiver_request.file_hash_tree,
                     &local_file_hash_tree,
+                    transfer.total_chunk_indices.len(),
                 )?;
 
                 if wrong_indices.len() < 1 {
@@ -362,19 +363,10 @@ impl TxThread {
                 } else {
                     // if incorrect: remove downloaded chunks from incorrect branches
 
-                    // mapping leaf node array index to chunk index is done with:
-                    //      i_chunk = i_node - amount_of_nodes_in_file_hash_tree + amount_of_chunks
-                    let invalid_chunk_indices: HashSet<u64> = wrong_indices
-                        .iter()
-                        .map(|i| {
-                            (i - (receiver_request.file_hash_tree.len())
-                                + transfer.total_chunk_indices.len())
-                                as u64
-                        })
-                        .collect();
-                    for index in &invalid_chunk_indices {
-                        transfer.downloaded_chunk_indices.remove(index);
-                        transfer.requested_chunk_indices.remove(index); // to re-request
+                    for index in wrong_indices {
+                        let index_u64 = index as u64; // TODO: unchecked
+                        transfer.downloaded_chunk_indices.remove(&index_u64);
+                        transfer.requested_chunk_indices.remove(&index_u64); // to re-request
                     }
                     transfer.to_file()?;
                 }
