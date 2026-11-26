@@ -163,6 +163,7 @@ impl Transfer {
         self.senders = u128_boxed_slice_to_ip_addr_hash_set(&request.senders);
         self.receivers = u128_boxed_slice_to_ip_addr_hash_set(&request.receivers);
         self.sender_id = Some(request.sender_id);
+        self.file_sender_request = Some(request.clone());
     }
 
     pub fn from_file_receiver_request(request: &FileReceiverRequest) -> Self {
@@ -199,6 +200,7 @@ impl Transfer {
         self.senders = u128_boxed_slice_to_ip_addr_hash_set(&request.senders);
         self.receivers = u128_boxed_slice_to_ip_addr_hash_set(&request.receivers);
         self.receiver_id = Some(request.receiver_id);
+        self.file_receiver_request = Some(request.clone());
     }
 
     pub fn build_file_receiver_request(&self) -> Result<FileReceiverRequest, DgetError> {
