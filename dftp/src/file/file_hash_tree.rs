@@ -57,13 +57,13 @@ fn build_tree_recursive(tree: &mut Vec<H256>, mut start: usize, end: usize) {
     }
 }
 
-/// Returns the array indices of incorrect leaf nodes.
-/// TODO: should we return the leaf node indices instead?
+/// Returns the chunk indices of chunks that fail to build correct branches in the tree.
 pub fn compare_file_hash_trees(
-    a: &FileHashTree,
-    b: &FileHashTree,
+    tree_a: &FileHashTree,
+    tree_b: &FileHashTree,
+    chunk_count: usize,
 ) -> Result<Box<[usize]>, FileHashTreeError> {
-    if a.len() != b.len() {
+    if tree_a.len() != tree_b.len() {
         return Err(FileHashTreeError {
             kind: FileHashTreeErrorKind::TreeComparisonForDifferentSizedTrees,
         });
@@ -71,9 +71,16 @@ pub fn compare_file_hash_trees(
 
     let mut incorrect_leaf_nodes = vec![];
 
-    compare_hash_trees_recursive(a, b, 0, &mut incorrect_leaf_nodes);
+    compare_hash_trees_recursive(tree_a, tree_b, 0, &mut incorrect_leaf_nodes);
 
-    Ok(incorrect_leaf_nodes.into_boxed_slice())
+    // map array indices to chunk indices
+    //  formula: i_chunk = chunk_count + i_node - node_count
+    let result: Box<[usize]> = incorrect_leaf_nodes
+        .iter()
+        .map(|i| i + chunk_count - (tree_a.len()))
+        .collect();
+
+    Ok(result)
 }
 
 // pseudo:
@@ -166,8 +173,8 @@ mod tests {
 
         assert_ne!(tree_a, tree_b); // sanity check
 
-        let expected_result: Box<[usize]> = vec![26, 27].into_boxed_slice();
-        let actual_result = compare_file_hash_trees(&tree_a, &tree_b).unwrap();
+        let expected_result: Box<[usize]> = vec![11, 12].into_boxed_slice();
+        let actual_result = compare_file_hash_trees(&tree_a, &tree_b, chunks_a.len()).unwrap();
         assert_eq!(actual_result, expected_result);
     }
 }
