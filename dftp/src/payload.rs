@@ -1,3 +1,5 @@
+use core::fmt::Display;
+
 use crc::Crc;
 
 use crate::{
@@ -170,6 +172,46 @@ impl From<ChunkTransferError> for PayloadError {
 impl From<ByteSerializableError> for PayloadError {
     fn from(value: ByteSerializableError) -> Self {
         PayloadError::ByteSerializableError(value)
+    }
+}
+
+impl Display for Payload {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let name = match self {
+            Payload::Ack => "[001] - Positive acknowledgement",
+            Payload::Nack => "[002] - Negative acknowledgement",
+            Payload::FileQueryRequest(_) => "[011] - File Query Request",
+            Payload::FileQueryResponseOk(_) => "[012] - File Query Response - Ok",
+            Payload::FileQueryResponseDeniedUnknown(_) => {
+                "[013] - File Query Response - Denied - Unknown"
+            }
+            Payload::FileQueryResponseDeniedTooManyResults(_) => {
+                "[014] - File Query Response - Denied - Too many results"
+            }
+            Payload::FileSenderRequest(_) => "[021] - File Sender Request",
+            Payload::FileSenderResponseOk(_) => "[022] - File Sender Response - Ok",
+            Payload::FileSenderResponseDeniedUnknown(_) => {
+                "[023] - File Sender Response - Denied - Unknown"
+            }
+            Payload::FileSenderResponseDeniedUnknownFileId(_) => {
+                "[024] - File Sender Response - Denied - Unknown File ID"
+            }
+            Payload::FileSenderResponseDeniedFileHashTreeTooBig(_) => {
+                "[025] - File Sender Response - Denied - File Hash Tree too big"
+            }
+            Payload::FileReceiverRequest(_) => "[031] - File Receiver Request",
+            Payload::FileReceiverResponseOk(_) => "[032] - File Receiver Response - OK",
+            Payload::FileReceiverResponseDeniedUnknown(_) => {
+                "[033] - File Receiver Response - Denied - Unknown"
+            }
+            Payload::ChunkTransferRequest(_) => "[041] - Chunk Transfer Request",
+            Payload::ChunkTransferResponseOk(_) => "[042] - Chunk Transfer Response - Ok",
+            Payload::ChunkTransferResponseDeniedUnknown(_) => {
+                "[043] - Chunk Transfer Response - Denied - Unknown"
+            }
+        };
+
+        write!(f, "{name}")
     }
 }
 
