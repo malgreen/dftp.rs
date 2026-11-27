@@ -43,10 +43,7 @@ impl TxThread {
         // NOTE: expects are used for unrecoverable errors
         let paths = Paths::new().expect("should be able to get project paths");
 
-        info!("checking: {:?}", paths.project_dirs.data_dir());
-        if let Err(e) = Self::on_query_dir_event(&paths.query_dir_path) {
-            error!("Query Directory event error: {e}");
-        }
+        Self::check_data_dir(&paths);
 
         let (tx, rx) = mpsc::channel();
 
@@ -503,11 +500,52 @@ impl TxThread {
         transfer.to_file()?;
         Ok(())
     }
+
+    fn check_data_dir(paths: &Paths) {
+        info!("checking: {:?}", paths.project_dirs.data_dir());
+        if let Err(e) = Self::on_query_dir_event(&paths.query_dir_path) {
+            error!("Query Directory event error: {e}");
+        }
+        for file in
+            read_dir(&paths.transfer_dir_path).expect("should be able to read transfer directory")
+        {
+            let file = match file {
+                Ok(f) => f,
+                Err(e) => {
+                    error!("cannot read file in transfer directory: {e}");
+                    continue;
+                }
+            };
+            if let Err(e) = Self::on_transfer_file_event(&file.path()) {
+                error!("on_transfer_file_event error: {e}");
+                continue;
+            }
+            let transfer = match Transfer::from_file_path(&file.path()) {
+                Ok(t) => t,
+                Err(e) => {
+                    error!("file is not transfer: {e}");
+                    continue;
+                }
+            };
+            let chunk_dir_path = match transfer.get_chunk_dir_path() {
+                Ok(d) => d,
+                Err(e) => {
+                    error!("transfer.get_chunk_dir_path: {e}");
+                    continue;
+                }
+            };
+            if let Err(e) = Self::on_chunk_dir_event(&chunk_dir_path) {
+                error!("on_chunk_dir_event error: {e}");
+                continue;
+            }
+        }
+    }
 }
 
 fn send_packet_wait_for_ack(packet: &Packet, to_ip_address: &IpAddr) -> Result<(), DgetError> {
     let mut packet_buffer = vec![0u8; packet.size_in_bytes()];
     packet.to_bytes_buffer(&mut packet_buffer)?;
+    packet_buffer.shrink_to_fit();
 
     let socket = UdpSocket::bind("0.0.0.0:0")?;
     socket.set_read_timeout(Some(Duration::from_secs(30)))?;
