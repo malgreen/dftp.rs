@@ -2,7 +2,7 @@ use alloc::{boxed::Box, vec::Vec};
 
 use crate::{
     constants::{
-        MAX_FILE_HASH_TREE_NODES, MAX_FILE_NAME_LENGTH, MAX_RECEIVERS, MAX_SENDERS, MIN_RECEIVERS,
+        MAX_FILE_HASH_TREE_SIZE, MAX_FILE_NAME_LENGTH, MAX_RECEIVERS, MAX_SENDERS, MIN_RECEIVERS,
         MIN_SENDERS,
     },
     file::{
@@ -73,7 +73,7 @@ impl FileReceiverRequest {
             });
         }
 
-        if file_hash_tree.len() > MAX_FILE_HASH_TREE_NODES {
+        if file_hash_tree.len() > MAX_FILE_HASH_TREE_SIZE {
             return Err(FileReceiverError {
                 kind: FileReceiverErrorKind::RequestFileHashTreeTooManyNodes,
             });
@@ -355,6 +355,7 @@ mod tests {
     use core::net::Ipv4Addr;
 
     use crate::{
+        constants::MAX_FILE_HASH_TREE_HEIGHT,
         file::{
             file_chunk::build_file_chunks,
             file_hash_tree::{H256, build_file_hash_tree},
@@ -380,7 +381,7 @@ mod tests {
             Ipv4Addr::new(192, 181, 1, 175).to_ipv6_mapped().to_bits(),
         ];
         let file_chunks = build_file_chunks(file_data.as_bytes(), chunk_size);
-        let file_hash_tree = build_file_hash_tree(&file_chunks).unwrap();
+        let file_hash_tree = build_file_hash_tree(&file_chunks, MAX_FILE_HASH_TREE_HEIGHT).unwrap();
         // sanity check for file hash tree
         assert_eq!(file_chunks.len(), 14);
         assert_eq!(file_hash_tree.len(), 31); // trees for chunk amounts that are not a power of 2 are padded
@@ -434,7 +435,7 @@ mod tests {
             Ipv4Addr::new(192, 181, 1, 175).to_ipv6_mapped().to_bits(),
         ];
         let file_chunks = build_file_chunks(file_data.as_bytes(), chunk_size);
-        let file_hash_tree = build_file_hash_tree(&file_chunks).unwrap();
+        let file_hash_tree = build_file_hash_tree(&file_chunks, MAX_FILE_HASH_TREE_HEIGHT).unwrap();
         let mut request = FileReceiverRequest::new(
             session_id,
             file_id,
@@ -487,7 +488,7 @@ mod tests {
             Ipv4Addr::new(192, 181, 1, 175).to_ipv6_mapped().to_bits(),
         ];
         let file_chunks = build_file_chunks(file_data.as_bytes(), chunk_size);
-        let file_hash_tree = build_file_hash_tree(&file_chunks).unwrap();
+        let file_hash_tree = build_file_hash_tree(&file_chunks, MAX_FILE_HASH_TREE_HEIGHT).unwrap();
         let mut request = FileReceiverRequest::new(
             session_id,
             file_id,

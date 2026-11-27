@@ -7,34 +7,6 @@ pub type FileHashTree = [H256];
 
 pub fn build_file_hash_tree(
     file_chunks: &[Box<[u8]>],
-) -> Result<Box<FileHashTree>, FileHashTreeError> {
-    if file_chunks.len() == 0 {
-        return Err(FileHashTreeError {
-            kind: FileHashTreeErrorKind::NoChunks,
-        });
-    }
-
-    let mut file_hash_tree: Vec<H256> = vec![];
-
-    // build leaf nodes
-    for chunk in file_chunks {
-        file_hash_tree.push(Sha256::digest(chunk).into());
-    }
-    // pad leaves with zero blocks until it is a multiple of 2 (binary)
-    while (file_hash_tree.len() as f64).log2().fract() != 0.0 {
-        file_hash_tree.push([0u8; 32]);
-    }
-
-    if file_hash_tree.len() > 1 {
-        let leaf_amount = file_hash_tree.len();
-        build_tree_recursive(&mut file_hash_tree, 0, leaf_amount);
-    }
-
-    Ok(file_hash_tree.into())
-}
-
-pub fn build_file_hash_tree_v2(
-    file_chunks: &[Box<[u8]>],
     max_height: usize,
 ) -> Result<Box<FileHashTree>, FileHashTreeError> {
     if file_chunks.len() == 0 {
@@ -116,6 +88,7 @@ fn build_tree_recursive(tree: &mut Vec<H256>, mut start: usize, end: usize) {
 }
 
 /// Returns the chunk indices of chunks that fail to build correct branches in the tree.
+/// Filters out indices of padded chunks.
 pub fn compare_file_hash_trees(
     tree_a: &FileHashTree,
     tree_b: &FileHashTree,
@@ -127,39 +100,10 @@ pub fn compare_file_hash_trees(
         });
     }
 
-    let mut incorrect_leaf_nodes = vec![];
-
-    compare_hash_trees_recursive(tree_a, tree_b, 0, &mut incorrect_leaf_nodes);
-
-    let mut padded_chunk_count = chunk_count;
-    while (padded_chunk_count as f64).log2().fract() != 0.0 {
-        padded_chunk_count += 1
-    }
-
-    // map array indices to chunk indices
-    //  formula: i_leaf = chunk_count + i_node - node_count
-    let result: Box<[usize]> = incorrect_leaf_nodes
-        .iter()
-        .map(|i| i + padded_chunk_count - (tree_a.len()))
-        .collect();
-
-    Ok(result)
-}
-
-/// Returns the chunk indices of chunks that fail to build correct branches in the tree.
-pub fn compare_file_hash_trees_v2(
-    tree_a: &FileHashTree,
-    tree_b: &FileHashTree,
-    chunk_count: usize,
-) -> Result<Box<[usize]>, FileHashTreeError> {
-    if tree_a.len() != tree_b.len() {
-        return Err(FileHashTreeError {
-            kind: FileHashTreeErrorKind::TreeComparisonForDifferentSizedTrees,
-        });
-    }
-
-    let mut incorrect_leaf_nodes = vec![];
-    compare_hash_trees_recursive(tree_a, tree_b, 0, &mut incorrect_leaf_nodes);
+    // get incorrect leaf nodes without taking into account
+    // whether or not the three has been cut off
+    let mut incorrect_leaf_indices = vec![];
+    compare_hash_trees_recursive(tree_a, tree_b, 0, &mut incorrect_leaf_indices);
 
     let mut padded_chunk_count = chunk_count;
     while (padded_chunk_count as f64).log2().fract() != 0.0 {
@@ -168,55 +112,44 @@ pub fn compare_file_hash_trees_v2(
     let padded_tree_size = padded_chunk_count * 2 - 1;
 
     let leaf_count = tree_a.len() + 1 / 2;
-    let incorrect_chunk_indices: Box<[usize]> = if leaf_count == padded_chunk_count {
+    incorrect_leaf_indices = if leaf_count == padded_chunk_count {
         // i.e. if the tree is not cut off
-        incorrect_leaf_nodes.into()
+        incorrect_leaf_indices.into()
     } else {
-        let mut incorrect_chunks: Vec<usize> = vec![];
-        for node in incorrect_leaf_nodes {
-            incorrect_chunks.append(&mut find_leaves_connected_to_node(node, padded_tree_size));
+        // i.e. if the tree has been cut off
+        let mut incorrect_chunk_indices: Vec<usize> = vec![];
+        for node in incorrect_leaf_indices {
+            incorrect_chunk_indices.append(&mut find_all_leaves_connected_to_node(
+                node,
+                padded_tree_size,
+            ));
         }
-        incorrect_chunks.into()
+        incorrect_chunk_indices.into()
     };
 
-    // simply map array indices to chunk indices
-    //      formula: i_leaf = chunk_count + i_node - node_count
-    Ok(incorrect_chunk_indices
+    // map array indices to chunk indices. formula:
+    //     i_leaf = chunk_count + i_node - node_count
+    Ok(incorrect_leaf_indices
         .iter()
         .map(|i| i + padded_chunk_count - padded_tree_size)
+        .filter(|&i| i < chunk_count) // don't return padded chunks
         .collect())
 }
 
-fn find_leaves_connected_to_node(i_node: usize, node_count: usize) -> Vec<usize> {
-    let mut result = vec![];
-    let i_left = i_node * 2 + 1;
-    let i_right = i_node * 2 + 2;
-    if i_left < node_count {
-        result.append(&mut find_leaves_connected_to_node(i_left, node_count));
+fn find_all_leaves_connected_to_node(node_index: usize, tree_size: usize) -> Vec<usize> {
+    // just find the left-most connected leaf and the right-most connected leaf
+    // all of the leaves between these two are then connected to the node
+    let mut leftmost_chunk = node_index;
+    while leftmost_chunk * 2 + 1 < tree_size {
+        leftmost_chunk = leftmost_chunk * 2 + 1
     }
-    if i_left < node_count {
-        result.append(&mut find_leaves_connected_to_node(i_right, node_count));
+    let mut rightmost_chunk = node_index;
+    while rightmost_chunk * 2 + 2 < tree_size {
+        rightmost_chunk = rightmost_chunk * 2 + 2
     }
-    if i_left >= node_count && i_right >= node_count {
-        // i.e. leaf node
-        result.push(i_node);
-    }
-    result
-}
 
-// pseudo:
-// fn check(a, b, i, result)
-//   i_left = i * 2 + 1
-//   i_right = i * 2 + 2
-//   if a != b:
-//      if a[i_left]:
-//          check(a, b, i_left, result)
-//      if a[i_right]:
-//          check(a, b, i_right, result)
-//      if !a[i_left] && !a[i_right]:
-//          result.insert(i)
-//
-//
+    (leftmost_chunk..=rightmost_chunk).collect()
+}
 
 fn compare_hash_trees_recursive(
     a: &FileHashTree,
@@ -258,11 +191,11 @@ pub struct FileHashTreeError {
 mod tests {
     use alloc::boxed::Box;
 
-    use crate::file::{
-        file_chunk::build_file_chunks,
-        file_hash_tree::{
-            build_file_hash_tree, build_file_hash_tree_v2, compare_file_hash_trees,
-            compare_file_hash_trees_v2,
+    use crate::{
+        constants::MAX_FILE_HASH_TREE_HEIGHT,
+        file::{
+            file_chunk::build_file_chunks,
+            file_hash_tree::{build_file_hash_tree, compare_file_hash_trees},
         },
     };
 
@@ -271,7 +204,7 @@ mod tests {
         let file_data = "Hello world! This is my file data."; // length: 34
         let chunk_size = 8u16;
         let chunks = build_file_chunks(file_data.as_bytes(), chunk_size);
-        let file_hash_tree = build_file_hash_tree(&chunks).unwrap();
+        let file_hash_tree = build_file_hash_tree(&chunks, MAX_FILE_HASH_TREE_HEIGHT).unwrap();
         assert_eq!(file_hash_tree.len(), 15); // because leaves are padded
     }
 
@@ -280,7 +213,7 @@ mod tests {
         let file_data = "Hello world! This is my file data.";
         let chunk_size = file_data.len() as u16;
         let chunks = build_file_chunks(file_data.as_bytes(), chunk_size);
-        let file_hash_tree = build_file_hash_tree(&chunks).unwrap();
+        let file_hash_tree = build_file_hash_tree(&chunks, MAX_FILE_HASH_TREE_HEIGHT).unwrap();
         assert_eq!(file_hash_tree.len(), 1);
     }
 
@@ -289,7 +222,7 @@ mod tests {
         let file_data = "Hello world! This is my file data.";
         let chunk_size = 2u16;
         let chunks = build_file_chunks(file_data.as_bytes(), chunk_size); // 17 chunks
-        let file_hash_tree = build_file_hash_tree_v2(&chunks, 3).unwrap(); // padded to 32 leaf nodes
+        let file_hash_tree = build_file_hash_tree(&chunks, 3).unwrap(); // padded to 32 leaf nodes
         assert_eq!(file_hash_tree.len(), 7);
     }
 
@@ -299,11 +232,11 @@ mod tests {
 
         let file_data_a = "Hello world!! This is some data."; // lengtH: 32
         let chunks_a = build_file_chunks(file_data_a.as_bytes(), chunk_size);
-        let tree_a = build_file_hash_tree(&chunks_a).unwrap();
+        let tree_a = build_file_hash_tree(&chunks_a, MAX_FILE_HASH_TREE_HEIGHT).unwrap();
 
         let file_data_b = "Hello world!! This is ???? data.";
         let chunks_b = build_file_chunks(file_data_b.as_bytes(), chunk_size);
-        let tree_b = build_file_hash_tree(&chunks_b).unwrap();
+        let tree_b = build_file_hash_tree(&chunks_b, MAX_FILE_HASH_TREE_HEIGHT).unwrap();
 
         assert_ne!(tree_a, tree_b); // sanity check
 
@@ -318,11 +251,11 @@ mod tests {
 
         let file_data_a = "Hello world! This is my file data."; // length: 34
         let chunks_a = build_file_chunks(file_data_a.as_bytes(), chunk_size);
-        let tree_a = build_file_hash_tree(&chunks_a).unwrap();
+        let tree_a = build_file_hash_tree(&chunks_a, MAX_FILE_HASH_TREE_HEIGHT).unwrap();
 
         let file_data_b = "Hello world! This is my ???? data."; // length: 34
         let chunks_b = build_file_chunks(file_data_b.as_bytes(), chunk_size);
-        let tree_b = build_file_hash_tree(&chunks_b).unwrap();
+        let tree_b = build_file_hash_tree(&chunks_b, MAX_FILE_HASH_TREE_HEIGHT).unwrap();
 
         assert_ne!(tree_a, tree_b); // sanity check
 
@@ -332,17 +265,18 @@ mod tests {
     }
 
     #[test]
-    fn compare_file_hash_trees_ok_max_height_2() {
+    fn compare_file_hash_trees_ok_max_height_3_not_a_power_of_2() {
         let chunk_size = 2u16;
+        let max_height = 3;
         let file_data_a = "Hello world! This is my file data.";
         let chunks_a = build_file_chunks(file_data_a.as_bytes(), chunk_size); // 17 chunks
-        let tree_a = build_file_hash_tree_v2(&chunks_a, 3).unwrap(); // padded to 32 leaf nodes
+        let tree_a = build_file_hash_tree(&chunks_a, max_height).unwrap(); // padded to 32 leaf nodes
 
-        let file_data_b = "Hello world! This is my ???? data."; // incorrect chunk indices 12 & 13
+        let file_data_b = "Hello ?????! This is my file data?"; // incorrect chunk indices 12 & 13
         let chunks_b = build_file_chunks(file_data_b.as_bytes(), chunk_size); // 17 chunks
-        let tree_b = build_file_hash_tree_v2(&chunks_b, 3).unwrap(); // padded to 32 leaf nodes
+        let tree_b = build_file_hash_tree(&chunks_b, max_height).unwrap(); // padded to 32 leaf nodes
 
-        let result = compare_file_hash_trees_v2(&tree_a, &tree_b, chunks_a.len()).unwrap();
-        assert_eq!(result, vec![].into());
+        let result = compare_file_hash_trees(&tree_a, &tree_b, chunks_a.len()).unwrap();
+        assert_eq!(result, vec![0, 1, 2, 3, 4, 5, 6, 7, 16].into());
     }
 }

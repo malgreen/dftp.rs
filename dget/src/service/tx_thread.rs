@@ -9,6 +9,7 @@ use std::{
 };
 
 use dftp::{
+    constants::{MAX_FILE_HASH_TREE_HEIGHT, MAX_FILE_HASH_TREE_SIZE},
     file::{
         file_chunk::build_file_chunks,
         file_hash_tree::{build_file_hash_tree, compare_file_hash_trees},
@@ -22,17 +23,12 @@ use dftp::{
     },
     traits::ByteSerializable,
 };
-use log::{error, info, warn};
+use log::{debug, error, info, warn};
 use notify::RecursiveMode;
 use notify_debouncer_mini::new_debouncer;
 
 use crate::{
-    core::{
-        paths::Paths,
-        query::Query,
-        register::Register,
-        transfer::{MAX_FILE_HASH_TREE_NODE_COUNT, Transfer},
-    },
+    core::{paths::Paths, query::Query, register::Register, transfer::Transfer},
     error::{
         DgetError::{self, TransferError, WrongPeerAddr},
         TransferErrorKind,
@@ -67,7 +63,7 @@ impl TxThread {
             match notify_result {
                 Ok(events) => {
                     for event in events {
-                        info!("handling event for path: '{:?}'", event.path);
+                        debug!("handling event for path: '{:?}'", event.path);
                         let Some(event_path_parent) = event.path.parent() else {
                             warn!("path: '{:?}' has no parent", event.path);
                             continue;
@@ -214,11 +210,11 @@ impl TxThread {
                     if file_id != transfer.file_id {
                         continue;
                     }
-                    let file_hash_tree = build_file_hash_tree(&build_file_chunks(
-                        &file_bytes[..file_length],
-                        transfer.chunk_size,
-                    ))?;
-                    if file_hash_tree.len() > MAX_FILE_HASH_TREE_NODE_COUNT {
+                    let file_hash_tree = build_file_hash_tree(
+                        &build_file_chunks(&file_bytes[..file_length], transfer.chunk_size),
+                        MAX_FILE_HASH_TREE_HEIGHT,
+                    )?;
+                    if file_hash_tree.len() > MAX_FILE_HASH_TREE_SIZE {
                         payload = Payload::FileSenderResponseDeniedFileHashTreeTooBig(
                             transfer.session_id,
                         );
@@ -329,7 +325,8 @@ impl TxThread {
                     local_file_chunks.push(file_buffer.into_boxed_slice());
                 }
                 // compare against file hash tree from transfer
-                let local_file_hash_tree = build_file_hash_tree(&local_file_chunks)?;
+                let local_file_hash_tree =
+                    build_file_hash_tree(&local_file_chunks, MAX_FILE_HASH_TREE_HEIGHT)?;
 
                 let wrong_indices = compare_file_hash_trees(
                     &receiver_request.file_hash_tree,
@@ -347,13 +344,14 @@ impl TxThread {
 
                     let paths = Paths::new()?;
                     let download_dir = paths.downloads_dir;
+                    let local_file_path =
+                        download_dir.join(String::from(receiver_request.file_name.clone()));
                     let mut local_file = OpenOptions::new()
                         .read(true)
                         .write(true)
                         .create(true)
-                        .open(
-                            download_dir.join(String::from(receiver_request.file_name.clone())),
-                        )?;
+                        .open(&local_file_path)?;
+                    info!("transfer complete, saving as '{local_file_path:?}'");
                     local_file.lock()?;
                     local_file.write_all(&local_file_buffer)?;
                     local_file.unlock()?;

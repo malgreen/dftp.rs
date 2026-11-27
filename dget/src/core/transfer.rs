@@ -8,6 +8,7 @@ use std::{
 };
 
 use dftp::{
+    constants::MAX_FILE_HASH_TREE_HEIGHT,
     file::{file_chunk::build_file_chunks, file_hash_tree::build_file_hash_tree, file_id::FileId},
     payload::{file_receiver::FileReceiverRequest, file_sender::FileSenderRequest},
     session::session_id::{SessionId, build_session_id},
@@ -19,8 +20,6 @@ use crate::{
     error::{DgetError, TransferErrorKind},
     traits::FileSerializable,
 };
-
-pub const MAX_FILE_HASH_TREE_NODE_COUNT: usize = 1780;
 
 #[derive(Serialize, Deserialize)]
 pub struct Transfer {
@@ -237,7 +236,7 @@ impl Transfer {
         };
 
         let file_chunks = build_file_chunks(&file_buffer, self.chunk_size);
-        let file_hash_tree = build_file_hash_tree(&file_chunks)?;
+        let file_hash_tree = build_file_hash_tree(&file_chunks, MAX_FILE_HASH_TREE_HEIGHT)?;
 
         Ok(FileReceiverRequest::new(
             self.session_id,

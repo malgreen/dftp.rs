@@ -94,7 +94,7 @@ impl RxThread {
                 packet.header.payload_length
             );
             info!(
-                "Handling payload of type '{:?}' from '{}' ",
+                "Handling payload of type '{}' from '{}' ",
                 packet.payload, origin
             );
             let result = match packet.payload {
