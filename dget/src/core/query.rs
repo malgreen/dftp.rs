@@ -89,7 +89,7 @@ impl Query {
                     .unwrap_or_default(),
             );
 
-            if file_type == self.request.file_type {
+            if file_type == self.request.file_type || self.request.file_type == FileType::Any {
                 is_match = true;
             }
 
