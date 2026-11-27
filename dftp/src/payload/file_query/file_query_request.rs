@@ -92,7 +92,7 @@ impl ByteSerializable<FileQueryRequest, FileQueryError> for FileQueryRequest {
                 kind: FileQueryErrorKind::RequestDeserializationFileTypeMisformed,
             });
         };
-        let Ok(file_type_param) = FileType::try_from(file_type_param_byte) else {
+        let Ok(file_type_param) = FileType::try_from(*file_type_param_byte) else {
             return Err(FileQueryError {
                 kind: FileQueryErrorKind::RequestFileTypeUnknown,
             });

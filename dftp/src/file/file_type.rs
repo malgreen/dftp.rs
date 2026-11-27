@@ -9,6 +9,9 @@ pub enum FileType {
     Any,
     TextBasic,
     TextMarkdown,
+    VideoMp4,
+    ImageJpg,
+    ImagePng,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd)]
@@ -21,20 +24,26 @@ impl FileType {
         match file_extension.to_lowercase().as_str() {
             "txt" => Self::TextBasic,
             "md" => Self::TextMarkdown,
-            _ => Self::Any
+            "mp4" => Self::VideoMp4,
+            "jpg" => Self::ImageJpg,
+            "jpeg" => Self::ImageJpg,
+            "png" => Self::ImagePng,
+            _ => Self::Any,
         }
     }
 }
 
-
-impl TryFrom<&u8> for FileType {
+impl TryFrom<u8> for FileType {
     type Error = FileTypeError;
 
-    fn try_from(value: &u8) -> Result<Self, Self::Error> {
+    fn try_from(value: u8) -> Result<Self, Self::Error> {
         match value {
             0 => Ok(FileType::Any),
             1 => Ok(Self::TextBasic),
             2 => Ok(Self::TextMarkdown),
+            3 => Ok(Self::VideoMp4),
+            4 => Ok(Self::ImageJpg),
+            5 => Ok(Self::ImagePng),
             _ => Err(UnknownFileType),
         }
     }
@@ -48,6 +57,10 @@ impl TryFrom<&str> for FileType {
             "any" => Ok(FileType::Any),
             "txt" => Ok(Self::TextBasic),
             "md" => Ok(Self::TextMarkdown),
+            "mp4" => Ok(Self::VideoMp4),
+            "jpg" => Ok(Self::ImageJpg),
+            "jpeg" => Ok(Self::ImageJpg),
+            "png" => Ok(Self::ImagePng),
             _ => Err(UnknownFileType),
         }
     }
