@@ -9,14 +9,17 @@ use std::{
 
 use dftp::{
     file::file_type::FileType,
-    payload::file_query::{FileQueryRequest, FileQueryResponse, FileQueryResult, QueryId},
+    payload::{
+        Payload,
+        file_query::{FileQueryRequest, FileQueryResponse, FileQueryResult, QueryId},
+    },
 };
 use fuzzy_matcher::{FuzzyMatcher, skim::SkimMatcherV2};
-use log::warn;
+use log::{info, warn};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    core::{paths::Paths, register::Register},
+    core::{build_packet_for_payload, paths::Paths, register::Register, send_packet_wait_for_ack},
     error::DgetError::{self},
     traits::FileSerializable,
 };
@@ -151,5 +154,39 @@ impl Query {
     pub fn get_file_name_from_query_id(query_id: &QueryId) -> String {
         let query_id_as_string = const_hex::encode(query_id);
         format!("{query_id_as_string}.toml")
+    }
+
+    pub fn send_request_if_necessary(&mut self) -> Result<(), DgetError> {
+        if !self.waiting_to_request {
+            return Ok(());
+        }
+        let packet = build_packet_for_payload(Payload::FileQueryRequest(self.request.clone()))?;
+        info!("sending FileQueryRequest to {}", self.peer_ip_address);
+        send_packet_wait_for_ack(&packet, &self.peer_ip_address)?;
+        info!("FileQueryRequest to {} sent", self.peer_ip_address);
+
+        self.waiting_to_request = false;
+        self.waiting_for_response = true;
+        self.to_file()?;
+
+        Ok(())
+    }
+
+    pub fn send_response_if_necessary(&mut self) -> Result<(), DgetError> {
+        if !self.waiting_to_respond {
+            return Ok(());
+        }
+
+        let response = self.build_response()?;
+        let packet = build_packet_for_payload(Payload::FileQueryResponseOk(response.clone()))?;
+        info!("sending FileQueryResponse to {}", self.peer_ip_address);
+        send_packet_wait_for_ack(&packet, &self.peer_ip_address)?;
+        info!("FileQueryResponse to {} sent", self.peer_ip_address);
+
+        self.response = Some(response);
+        self.waiting_to_respond = false;
+        self.to_file()?;
+
+        Ok(())
     }
 }

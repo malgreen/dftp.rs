@@ -1,3 +1,3 @@
-(B) refactor: move functions from tx_thread.rs to transfer.rs
+(B) some m2o bugs are present, hard to track down...
 (C) IPv6 addresses are currently unsupported (due to problems binding)
 (E) use size_of_val() instead of size_of::<type>()?

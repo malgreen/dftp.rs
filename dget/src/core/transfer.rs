@@ -1,23 +1,36 @@
 use std::{
     collections::{HashMap, HashSet},
     fs::{self, OpenOptions},
-    io::Read,
+    io::{Read, Write},
     net::IpAddr,
     path::PathBuf,
     time::{SystemTime, UNIX_EPOCH},
 };
 
 use dftp::{
-    constants::MAX_FILE_HASH_TREE_HEIGHT,
-    file::{file_chunk::build_file_chunks, file_hash_tree::build_file_hash_tree, file_id::FileId},
-    payload::{file_receiver::FileReceiverRequest, file_sender::FileSenderRequest},
+    constants::{MAX_FILE_HASH_TREE_HEIGHT, MAX_FILE_HASH_TREE_SIZE},
+    file::{
+        file_chunk::build_file_chunks,
+        file_hash_tree::{build_file_hash_tree, compare_file_hash_trees},
+        file_id::{FileId, build_file_id},
+    },
+    payload::{
+        Payload,
+        chunk_transfer::{ChunkTransferRequest, ChunkTransferResponse},
+        file_receiver::FileReceiverRequest,
+        file_sender::FileSenderRequest,
+    },
     session::session_id::{SessionId, build_session_id},
 };
+use log::{info, warn};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    core::paths::Paths,
-    error::{DgetError, TransferErrorKind},
+    core::{build_packet_for_payload, paths::Paths, register::Register, send_packet_wait_for_ack},
+    error::{
+        DgetError::{self, TransferError},
+        TransferErrorKind,
+    },
     traits::FileSerializable,
 };
 
@@ -48,7 +61,7 @@ pub struct Transfer {
     // receiver-specific
     pub am_receiver: bool, // set to true if a FileReceiverRequest is received
     pub receiver_id: Option<u8>, // only used when acting as a receiver
-    pub senders_not_responded: HashSet<IpAddr>,
+    pub senders_not_responded_to: HashSet<IpAddr>,
     pub valid_senders: HashSet<IpAddr>,
 
     // requests
@@ -100,7 +113,7 @@ impl Transfer {
             send_file_receiver_requests: false,
             receivers_requested: HashSet::new(),
             file_receiver_request: None,
-            senders_not_responded: HashSet::new(),
+            senders_not_responded_to: HashSet::new(),
             total_chunk_indices: HashSet::new(),
             responsible_chunk_indices: HashSet::new(),
             downloaded_chunk_indices: HashSet::new(),
@@ -148,7 +161,7 @@ impl Transfer {
             send_file_receiver_requests: false,
             receivers_requested: HashSet::new(),
             file_receiver_request: None,
-            senders_not_responded: HashSet::new(),
+            senders_not_responded_to: HashSet::new(),
             total_chunk_indices: HashSet::new(),
             responsible_chunk_indices: HashSet::new(),
             downloaded_chunk_indices: HashSet::new(),
@@ -186,7 +199,7 @@ impl Transfer {
             send_file_receiver_requests: false,
             receivers_requested: HashSet::new(),
             file_receiver_request: Some(request.clone()),
-            senders_not_responded: HashSet::new(),
+            senders_not_responded_to: HashSet::new(),
             total_chunk_indices: HashSet::new(),
             responsible_chunk_indices: HashSet::new(),
             downloaded_chunk_indices: HashSet::new(),
@@ -288,6 +301,397 @@ impl Transfer {
             .get_chunk_dir_path()?
             .join(format!("{chunk_index}.chunk")))
     }
+
+    pub fn send_file_sender_requests_if_necessary(&mut self) -> Result<(), DgetError> {
+        if self
+            .senders
+            .iter()
+            .all(|s| self.senders_requested.contains(s))
+        {
+            return Ok(());
+        }
+
+        let Some(request) = &self.file_sender_request else {
+            warn!("should send FileSenderRequests, but file_sender_request is None");
+            return Ok(());
+        };
+
+        for &sender in &self.senders {
+            let mut request = request.clone();
+            let Some(sender_index) = get_addr_index_from_u128s(&sender, &request.senders) else {
+                return Err(DgetError::TransferError(
+                    TransferErrorKind::AddrIsNotASender(sender),
+                ));
+            };
+            request.sender_id = sender_index as u8; // TODO: unchecked
+            let payload = Payload::FileSenderRequest(request);
+            let packet = build_packet_for_payload(payload)?;
+            info!("sending FileSenderRequest to {}", sender);
+            send_packet_wait_for_ack(&packet, &sender)?;
+            self.senders_requested.insert(sender);
+        }
+        self.to_file()?;
+
+        Ok(())
+    }
+
+    pub fn send_file_sender_responses_if_necessary(&mut self) -> Result<(), DgetError> {
+        if !self.send_file_sender_response {
+            return Ok(());
+        }
+
+        let Some(initiator_addr) = self.initiator_addr else {
+            return Err(TransferError(TransferErrorKind::MissingInitiatorAddress));
+        };
+
+        let mut payload = Payload::FileSenderResponseDeniedUnknownFileId(self.session_id);
+        let mut found_file_path: Option<PathBuf> = None;
+
+        for file_path in Register::from_register_file_path()?.files {
+            let Some(file_name_str) = file_path.file_name().unwrap_or_default().to_str() else {
+                warn!("{:?} contains invalid unicode", file_path.file_name());
+                continue;
+            };
+            // TODO: the register should probably be a map of file ids to files
+            // this is way too inefficient
+            let mut file = OpenOptions::new()
+                .read(true)
+                .write(false)
+                .create(false)
+                .open(&file_path)?;
+
+            let mut file_bytes = vec![];
+            let &file_length = &file.read_to_end(&mut file_bytes)?;
+
+            let file_id = build_file_id(file_name_str, &file_bytes[..file_length]);
+            info!("id for {file_name_str}: {}", const_hex::encode(file_id));
+            if file_id != self.file_id {
+                continue;
+            }
+            let file_hash_tree = build_file_hash_tree(
+                &build_file_chunks(&file_bytes[..file_length], self.chunk_size),
+                MAX_FILE_HASH_TREE_HEIGHT,
+            )?;
+            if file_hash_tree.len() > MAX_FILE_HASH_TREE_SIZE {
+                payload = Payload::FileSenderResponseDeniedFileHashTreeTooBig(self.session_id);
+            } else {
+                payload = Payload::FileSenderResponseOk(self.session_id);
+            }
+            found_file_path = Some(file_path);
+            break;
+        }
+
+        info!("sending {payload:?} to {initiator_addr}");
+        let ok = match payload {
+            Payload::FileSenderResponseOk(_) => true,
+            _ => false,
+        };
+        let packet = build_packet_for_payload(payload)?;
+        send_packet_wait_for_ack(&packet, &initiator_addr)?;
+        info!("sent to {initiator_addr}");
+        self.send_file_sender_response = false;
+        if ok {
+            self.sender_file_path = found_file_path;
+            self.send_file_receiver_requests = true; // TODO
+            self.file_receiver_request = Some(self.build_file_receiver_request()?);
+        };
+        self.to_file()?;
+
+        Ok(())
+    }
+
+    pub fn send_file_receiver_requests_if_necessary(&mut self) -> Result<(), DgetError> {
+        if !self.send_file_receiver_requests {
+            return Ok(());
+        }
+        if self
+            .receivers
+            .iter()
+            .all(|r| self.receivers_requested.contains(r))
+        {
+            return Ok(());
+        }
+        let Some(file_receiver_request) = &self.file_receiver_request else {
+            warn!("should send FileReceiverRequests, but file_receiver_request is None");
+            return Ok(());
+        };
+
+        for &receiver in &self
+            .receivers
+            .difference(&self.receivers_requested)
+            .copied()
+            .collect::<HashSet<IpAddr>>()
+        {
+            let mut request = file_receiver_request.clone();
+            let Some(receiver_index) = get_addr_index_from_u128s(&receiver, &request.receivers)
+            else {
+                return Err(DgetError::TransferError(
+                    TransferErrorKind::AddrIsNotAReceiver(receiver),
+                ));
+            };
+            request.receiver_id = receiver_index as u8; // TODO: unchecked
+            let payload = Payload::FileReceiverRequest(request);
+            let packet = build_packet_for_payload(payload)?;
+            info!("sending FileReceiverRequest to {receiver}");
+            send_packet_wait_for_ack(&packet, &receiver)?;
+            info!("sent FileReceiverRequest to {receiver}");
+            self.receivers_requested.insert(receiver);
+        }
+        self.to_file()?;
+
+        Ok(())
+    }
+
+    pub fn send_file_receiver_responses_if_necessary(&mut self) -> Result<(), DgetError> {
+        if self.senders_not_responded_to.len() < 1 {
+            return Ok(());
+        }
+
+        let payload = Payload::FileReceiverResponseOk(self.session_id);
+        let packet = build_packet_for_payload(payload)?;
+        let mut senders_responded_to: HashSet<IpAddr> = HashSet::new();
+        for sender in &self.senders_not_responded_to {
+            info!("sending FileReceiverResponseOk to {sender}");
+            send_packet_wait_for_ack(&packet, &sender)?;
+            info!("sent FileReceiverResponseOk to {sender}");
+            senders_responded_to.insert(sender.to_owned());
+        }
+        for sender in senders_responded_to {
+            self.senders_not_responded_to.remove(&sender);
+            self.valid_senders.insert(sender);
+        }
+
+        self.to_file()?;
+
+        Ok(())
+    }
+
+    pub fn send_chunk_transfer_requests_if_necessary(&mut self) -> Result<(), DgetError> {
+        // TODO: the chunk distribution parts of step 1 and 2 are very similar. maybe refactor into function?
+        // FIXME: also, the size of the request is not checked.
+        //        this could go wrong if too many chunks are requested in one request packet, so they should be spread out
+        //        should be very simple to fix with a counter.
+        if self.requested_chunk_indices == self.total_chunk_indices {
+            return Ok(());
+        }
+        if self.valid_senders != self.senders {
+            warn!("should send ChunkTransferRequests but valid_senders != senders");
+            return Ok(());
+        }
+
+        let Some(file_receiver_request) = &self.file_receiver_request else {
+            warn!("should send ChunkTransferRequests but file_receiver_request is None");
+            return Ok(());
+        };
+
+        // 1. send chunk requests to the senders
+        //      the sender distribution is computed by filtering the indices
+        let indices_to_request_from_senders = self
+            .responsible_chunk_indices
+            .difference(&self.requested_chunk_indices)
+            .copied()
+            .collect::<HashSet<u64>>();
+        let senders_count = self.senders.len() as u64; // TODO: unchecked
+        for sender in &self.senders {
+            let Some(sender_id) = get_addr_index_from_u128s(sender, &file_receiver_request.senders)
+            else {
+                warn!("could not find sender '{sender}' in file_receiver_request.senders");
+                continue;
+            };
+            let sender_indices: Vec<u64> = indices_to_request_from_senders
+                .iter()
+                .filter(|&j| (j + sender_id as u64) % senders_count == 0) // TODO: unchecked
+                .copied()
+                .collect();
+            if sender_indices.len() < 1 {
+                info!("skipping ChunkTransferRequest to '{sender}' with 0 indices");
+                continue;
+            }
+            let request = ChunkTransferRequest::new(self.session_id, &sender_indices)?;
+            let payload = Payload::ChunkTransferRequest(request);
+            let packet = build_packet_for_payload(payload)?;
+            send_packet_wait_for_ack(&packet, sender)?;
+            for chunk_index in sender_indices {
+                self.requested_chunk_indices.insert(chunk_index);
+            }
+        }
+
+        // 2. construct chunk requests to other receivers
+        //      the receiver distribution is computed
+        //      in order to find out which receivers
+        //      are responsible for which chunk indices
+        let indices_to_request_from_receivers = self
+            .total_chunk_indices
+            .difference(&self.responsible_chunk_indices)
+            .copied()
+            .collect::<HashSet<u64>>()
+            .difference(&self.requested_chunk_indices)
+            .copied()
+            .collect::<HashSet<u64>>();
+
+        let receivers_count = self.receivers.len() as u64; // TODO: unchecked
+        for receiver in &self.receivers {
+            let Some(receiver_id) =
+                get_addr_index_from_u128s(receiver, &file_receiver_request.receivers)
+            else {
+                warn!("could not find receiver '{receiver}' in file_receiver_request.receivers");
+                continue;
+            };
+            let receiver_indices: Vec<u64> = indices_to_request_from_receivers
+                .iter()
+                .filter(|&j| (j + receiver_id as u64) % receivers_count == 0) // TODO: unchecked
+                .copied()
+                .collect();
+            if receiver_indices.len() < 1 {
+                info!("skipping ChunkTransferRequest to receiver '{receiver}' with 0 indices");
+                continue;
+            }
+            let request = ChunkTransferRequest::new(self.session_id, &receiver_indices)?;
+            let payload = Payload::ChunkTransferRequest(request);
+            let packet = build_packet_for_payload(payload)?;
+            send_packet_wait_for_ack(&packet, receiver)?;
+            for chunk_index in receiver_indices {
+                self.requested_chunk_indices.insert(chunk_index);
+            }
+        }
+
+        self.to_file()?;
+
+        Ok(())
+    }
+
+    pub fn send_chunk_transfer_responses_if_necessary(&mut self) -> Result<(), DgetError> {
+        if self.outgoing_chunk_indices.values().len() < 1 {
+            return Ok(());
+        }
+
+        let Some(file_path) = &self.sender_file_path else {
+            warn!("should send ChunkTransferResponses, but sender_file_path is None");
+            return Ok(());
+        };
+
+        let mut file = OpenOptions::new()
+            .read(true)
+            .write(false)
+            .create(false)
+            .open(&file_path)?;
+
+        let mut file_buffer = vec![];
+
+        file.lock()?;
+        file.read_to_end(&mut file_buffer)?;
+        file.unlock()?;
+        let file_chunks = build_file_chunks(&file_buffer, self.chunk_size);
+        // TODO: optimization?
+        for (addr, indices) in &self.outgoing_chunk_indices {
+            info!("sending indices to {addr}");
+            for &index in indices {
+                let Some(chunk_data) = file_chunks.get(index as usize) else {
+                    // TODO: u64->usize unchecked cast
+                    return Err(DgetError::TransferError(TransferErrorKind::ChunkIndexInvalid(index)));
+                };
+                let response = ChunkTransferResponse::new(self.session_id, index, chunk_data)?;
+                let payload = Payload::ChunkTransferResponseOk(response);
+                let packet = build_packet_for_payload(payload)?;
+                info!("sending chunk '{index}' to {addr}");
+                send_packet_wait_for_ack(&packet, &addr)?;
+                info!("sent chunk '{index}' to {addr}");
+            }
+        }
+        self.outgoing_chunk_indices = HashMap::new();
+        self.to_file()?;
+
+        Ok(())
+    }
+
+    pub fn finalize_transfer_if_possible(&mut self) -> Result<(), DgetError> {
+        if self.downloaded_chunk_indices != self.total_chunk_indices {
+            return Ok(());
+        }
+
+        let Some(file_receiver_request) = &self.file_receiver_request else {
+            warn!("trying to finalize transfer but file_receiver_request is None");
+            return Ok(());
+        };
+
+        let mut local_file_chunks: Vec<Box<[u8]>> = vec![];
+        let mut downloaded_chunk_indices_vec: Vec<u64> =
+            self.downloaded_chunk_indices.iter().copied().collect();
+        downloaded_chunk_indices_vec.sort(); // in ascending order
+
+        // 1. read local file chunks into separate buffers
+        for index in downloaded_chunk_indices_vec {
+            let file_path = self.get_chunk_file_path(index)?; // FIXME: this means a new Paths object is constructed for every chunk
+            let mut file = OpenOptions::new()
+                .read(true)
+                .write(false)
+                .create(false)
+                .open(file_path)?;
+            let mut file_buffer = vec![];
+            file.lock()?;
+            file.read_to_end(&mut file_buffer)?;
+            file.unlock()?;
+            local_file_chunks.push(file_buffer.into_boxed_slice());
+        }
+
+        // 2. build local file hash tree and compare against received file hash tree
+        let local_file_hash_tree =
+            build_file_hash_tree(&local_file_chunks, MAX_FILE_HASH_TREE_HEIGHT)?;
+
+        let wrong_indices = compare_file_hash_trees(
+            &file_receiver_request.file_hash_tree,
+            &local_file_hash_tree,
+            self.total_chunk_indices.len(),
+        )?;
+
+        // 3. re-request chunks with incorrect hashes
+        if wrong_indices.len() > 0 {
+            for index in wrong_indices {
+                let index_u64 = index as u64; // TODO: unchecked
+                self.downloaded_chunk_indices.remove(&index_u64);
+                self.requested_chunk_indices.remove(&index_u64); // to re-request
+                info!("re-requesting index {index} as it has incorrect hash")
+            }
+            self.to_file()?;
+            return Ok(());
+        }
+
+        // 4. finalize transfer and build file if we made it to this point
+        let mut local_file_buffer: Vec<u8> = vec![];
+        for chunk in local_file_chunks {
+            local_file_buffer.append(&mut chunk.into_vec());
+        }
+        // removes padding
+        local_file_buffer.truncate(file_receiver_request.file_size as usize); // TODO: unchecked
+
+        let paths = Paths::new()?;
+        let download_dir = paths.downloads_dir;
+        let local_file_path =
+            download_dir.join(String::from(file_receiver_request.file_name.clone()));
+        let mut local_file = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .open(&local_file_path)?;
+        info!(
+            "transfer complete... saving as '{local_file_path:?}', cleaning chunks, and adding file to register"
+        );
+        local_file.lock()?;
+        local_file.write_all(&local_file_buffer)?;
+        local_file.unlock()?;
+
+        self.done = true;
+        self.downloaded_chunk_indices = HashSet::new(); // because the actual chunk files are deleted right after
+        self.to_file()?;
+
+        // 5. delete up the downloaded chunks
+        fs::remove_dir_all(self.get_chunk_dir_path()?)?;
+
+        // 6. add the newly downloaded file to register
+        Register::add_path_to_register(&local_file_path)?;
+
+        Ok(())
+    }
 }
 
 fn ip_addr_to_u128(ip_addr: &IpAddr) -> u128 {
@@ -307,4 +711,13 @@ fn u128_boxed_slice_to_ip_addr_hash_set(boxed_slice: &[u128]) -> HashSet<IpAddr>
 
 fn ip_addr_hash_set_to_u128_vec(hash_set: &HashSet<IpAddr>) -> Vec<u128> {
     hash_set.iter().map(|a| ip_addr_to_u128(a)).collect()
+}
+
+fn get_addr_index_from_u128s(addr: &IpAddr, boxed_slice: &[u128]) -> Option<usize> {
+    let addr_bytes = match addr {
+        IpAddr::V4(ipv4_addr) => ipv4_addr.to_ipv6_mapped().octets(),
+        IpAddr::V6(ipv6_addr) => ipv6_addr.octets(),
+    };
+    let addr_as_u128 = u128::from_le_bytes(addr_bytes);
+    boxed_slice.iter().position(|&a| a == addr_as_u128)
 }

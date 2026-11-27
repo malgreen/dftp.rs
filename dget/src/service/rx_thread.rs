@@ -268,7 +268,7 @@ impl RxThread {
         };
 
         transfer.am_receiver = true;
-        transfer.senders_not_responded.insert(from_addr);
+        transfer.senders_not_responded_to.insert(from_addr);
         let mut chunk_indices = HashSet::<u64>::new();
         for i in 0..get_chunk_amount(request.file_size, request.chunk_size) {
             chunk_indices.insert(i);

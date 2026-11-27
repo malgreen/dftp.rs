@@ -344,6 +344,7 @@ pub enum TransferErrorKind {
     ChunkDirectoryPathDoesNotContainName,
     ChunkDirectoryPathDoesContainsInvalidUnicode,
     ChunkDirectoryPathIsInvalidSessionId(PathBuf),
+    ChunkIndexInvalid(u64),
     // FileHashTreeTooLarge(usize),
 }
 
@@ -378,11 +379,14 @@ impl Display for TransferErrorKind {
             TransferErrorKind::ChunkDirectoryPathIsInvalidSessionId(path_buf) => {
                 write!(f, "decoded session ID for '{path_buf:?}' is invalid")
             } // TransferErrorKind::FileHashTreeTooLarge(len) => {
-              //     write!(
-              //         f,
-              //         "file hash tree too large: {len} > {MAX_FILE_HASH_TREE_NODE_COUNT}"
-              //     )
-              // }
+            //     write!(
+            //         f,
+            //         "file hash tree too large: {len} > {MAX_FILE_HASH_TREE_NODE_COUNT}"
+            //     )
+            // }
+            TransferErrorKind::ChunkIndexInvalid(index) => {
+                write!(f, "chunk index '{index}' invalid")
+            }
         }
     }
 }
