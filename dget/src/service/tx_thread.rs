@@ -1,6 +1,6 @@
 use std::{
     collections::{HashMap, HashSet},
-    fs::{self, OpenOptions, read_dir},
+    fs::{self, OpenOptions, read_dir, remove_dir_all},
     io::{Read, Write},
     net::{IpAddr, SocketAddr, UdpSocket},
     path::{Path, PathBuf},
@@ -132,7 +132,9 @@ impl TxThread {
             query.waiting_to_request = false;
             query.waiting_for_response = true;
             query.to_file()?;
-        } else if query.waiting_to_respond {
+        }
+
+        if query.waiting_to_respond {
             let response = query.build_response()?;
             let packet = build_packet_for_payload(Payload::FileQueryResponseOk(response.clone()))?;
             info!("sending FileQueryResponse to {}", query.peer_ip_address);
@@ -239,30 +241,9 @@ impl TxThread {
                     transfer.file_receiver_request = Some(transfer.build_file_receiver_request()?);
                 };
                 transfer.to_file()?;
-            } else if transfer.send_file_receiver_requests
-                && let Some(file_receiver_request) = &transfer.file_receiver_request
-                && transfer.receivers_requested != transfer.receivers
-            {
-                // i.e. if receivers need to be sent a request (either new or to update)
-                transfer.receivers_requested = HashSet::new();
-                for &receiver in &transfer.receivers {
-                    let mut request = file_receiver_request.clone();
-                    let Some(receiver_index) =
-                        get_addr_index_from_u128s(&receiver, &request.receivers)
-                    else {
-                        return Err(DgetError::TransferError(
-                            TransferErrorKind::AddrIsNotAReceiver(receiver),
-                        ));
-                    };
-                    request.receiver_id = receiver_index as u8; // TODO: unchecked
-                    let payload = Payload::FileReceiverRequest(request);
-                    let packet = build_packet_for_payload(payload)?;
-                    info!("sending FileReceiverRequest to {receiver}");
-                    send_packet_wait_for_ack(&packet, &receiver)?;
-                    transfer.receivers_requested.insert(receiver);
-                }
-                transfer.to_file()?;
-            } else if transfer.outgoing_chunk_indices.iter().count() > 0
+            }
+
+            if transfer.outgoing_chunk_indices.iter().count() > 0
                 && let Some(file_path) = &transfer.sender_file_path
             {
                 // i.e. should send file chunks
@@ -290,10 +271,37 @@ impl TxThread {
                             ChunkTransferResponse::new(transfer.session_id, index, chunk_data)?;
                         let payload = Payload::ChunkTransferResponseOk(response);
                         let packet = build_packet_for_payload(payload)?;
+                        info!("sending index {index} to {addr}");
                         send_packet_wait_for_ack(&packet, &addr)?;
                     }
                 }
                 transfer.outgoing_chunk_indices = HashMap::new();
+                transfer.to_file()?;
+            }
+
+            if transfer.send_file_receiver_requests
+                && let Some(file_receiver_request) = &transfer.file_receiver_request
+                && transfer.receivers_requested != transfer.receivers
+            {
+                // i.e. if receivers need to be sent a request (either new or to update)
+                transfer.receivers_requested = HashSet::new();
+                for &receiver in &transfer.receivers {
+                    let mut request = file_receiver_request.clone();
+                    let Some(receiver_index) =
+                        get_addr_index_from_u128s(&receiver, &request.receivers)
+                    else {
+                        return Err(DgetError::TransferError(
+                            TransferErrorKind::AddrIsNotAReceiver(receiver),
+                        ));
+                    };
+                    request.receiver_id = receiver_index as u8; // TODO: unchecked
+                    let payload = Payload::FileReceiverRequest(request);
+                    let packet = build_packet_for_payload(payload)?;
+                    info!("sending FileReceiverRequest to {receiver}");
+                    send_packet_wait_for_ack(&packet, &receiver)?;
+                    info!("sent FileReceiverRequest to {receiver}");
+                    transfer.receivers_requested.insert(receiver);
+                }
                 transfer.to_file()?;
             }
         }
@@ -351,13 +359,21 @@ impl TxThread {
                         .write(true)
                         .create(true)
                         .open(&local_file_path)?;
-                    info!("transfer complete, saving as '{local_file_path:?}'");
+                    info!(
+                        "transfer complete... saving as '{local_file_path:?}', cleaning chunks, and adding file to register"
+                    );
                     local_file.lock()?;
                     local_file.write_all(&local_file_buffer)?;
                     local_file.unlock()?;
 
                     transfer.done = true;
+                    transfer.downloaded_chunk_indices = HashSet::new();
                     transfer.to_file()?;
+
+                    remove_dir_all(transfer.get_chunk_dir_path()?)?;
+
+                    Register::add_path_to_register(&local_file_path)?;
+                    return Ok(());
                 } else {
                     // if incorrect: remove downloaded chunks from incorrect branches
 
@@ -368,7 +384,9 @@ impl TxThread {
                     }
                     transfer.to_file()?;
                 }
-            } else if transfer.senders_not_responded.len() > 0 {
+            }
+
+            if transfer.senders_not_responded.len() > 0 {
                 // what should a receiver check? if there is enough disk space?
                 let payload = Payload::FileReceiverResponseOk(transfer.session_id);
                 let packet = build_packet_for_payload(payload)?;
@@ -380,10 +398,15 @@ impl TxThread {
                 }
                 for sender in senders_responded_to {
                     transfer.senders_not_responded.remove(&sender);
+                    transfer.valid_senders.insert(sender);
                 }
 
                 transfer.to_file()?;
-            } else if transfer.requested_chunk_indices != transfer.total_chunk_indices {
+            }
+
+            if transfer.requested_chunk_indices != transfer.total_chunk_indices
+                && transfer.valid_senders == transfer.senders
+            {
                 // i.e. if chunks need to be requested
                 // TODO: there is a more efficient way to do this check, I am guessing
 
@@ -548,7 +571,7 @@ fn send_packet_wait_for_ack(packet: &Packet, to_ip_address: &IpAddr) -> Result<(
     packet_buffer.shrink_to_fit();
 
     let socket = UdpSocket::bind("0.0.0.0:0")?;
-    socket.set_read_timeout(Some(Duration::from_secs(30)))?;
+    socket.set_read_timeout(Some(Duration::from_secs(5)))?;
     let to_sock_addr = SocketAddr::new(*to_ip_address, 34254);
     let received_ack = false;
     while !received_ack {

@@ -240,6 +240,7 @@ impl RxThread {
         if !positive {
             transfer.senders.remove(&from_addr);
             transfer.senders_requested.remove(&from_addr);
+            transfer.valid_senders.remove(&from_addr);
         }
         transfer.to_file()?;
 
@@ -273,10 +274,11 @@ impl RxThread {
             chunk_indices.insert(i);
         }
         transfer.total_chunk_indices = chunk_indices;
+        let receivers_count = transfer.receivers.iter().count() as u64; // TODO: unchecked
         transfer.responsible_chunk_indices = transfer
             .total_chunk_indices
             .iter()
-            .filter(|&j| (j + receiver_id as u64) % transfer.senders.iter().count() as u64 == 0) // TODO: unchecked
+            .filter(|&j| (j + receiver_id as u64) % receivers_count == 0)
             .map(|j| j.to_owned())
             .collect();
         transfer.to_file()?;
@@ -310,6 +312,14 @@ impl RxThread {
         for r in request.chunk_indices {
             chunk_indices_to_send.insert(r);
         }
+        info!(
+            "got requested to send following indices to {}: {:?}",
+            from_addr, chunk_indices_to_send
+        );
+
+        // sending a FileReceiverRequest is redundant if the receiver already sent a ChunkTransferRequest
+        transfer.receivers_requested.insert(from_addr);
+
         transfer
             .outgoing_chunk_indices
             .insert(from_addr, chunk_indices_to_send);

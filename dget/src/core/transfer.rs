@@ -49,6 +49,7 @@ pub struct Transfer {
     pub am_receiver: bool, // set to true if a FileReceiverRequest is received
     pub receiver_id: Option<u8>, // only used when acting as a receiver
     pub senders_not_responded: HashSet<IpAddr>,
+    pub valid_senders: HashSet<IpAddr>,
 
     // requests
     pub file_sender_request: Option<FileSenderRequest>,
@@ -108,6 +109,7 @@ impl Transfer {
             receiver_id: None,
             outgoing_chunk_indices: HashMap::new(),
             done: false,
+            valid_senders: HashSet::new(),
         })
     }
 
@@ -155,6 +157,7 @@ impl Transfer {
             receiver_id: None,
             outgoing_chunk_indices: HashMap::new(),
             done: false,
+            valid_senders: HashSet::new(),
         }
     }
 
@@ -192,6 +195,7 @@ impl Transfer {
             receiver_id: Some(request.receiver_id),
             outgoing_chunk_indices: HashMap::new(),
             done: false,
+            valid_senders: HashSet::new(),
         }
     }
 
