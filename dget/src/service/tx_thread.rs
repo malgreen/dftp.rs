@@ -25,7 +25,7 @@ use dftp::{
 };
 use log::{debug, error, info, warn};
 use notify::RecursiveMode;
-use notify_debouncer_mini::new_debouncer;
+use notify_debouncer_full::new_debouncer;
 
 use crate::{
     core::{paths::Paths, query::Query, register::Register, transfer::Transfer},
@@ -50,11 +50,10 @@ impl TxThread {
 
         let (tx, rx) = mpsc::channel();
 
-        let mut debouncer = new_debouncer(Duration::from_millis(500), tx)
+        let mut debouncer = new_debouncer(Duration::from_millis(500), None, tx)
             .expect("should be able to create a new notify debouncer");
 
         debouncer
-            .watcher()
             .watch(paths.project_dirs.data_dir(), RecursiveMode::Recursive)
             .expect("should be able to watch the data directory");
 
@@ -63,17 +62,21 @@ impl TxThread {
             match notify_result {
                 Ok(events) => {
                     for event in events {
-                        debug!("handling event for path: '{:?}'", event.path);
-                        let Some(event_path_parent) = event.path.parent() else {
-                            warn!("path: '{:?}' has no parent", event.path);
+                        let Some(event_path) = event.paths.last() else {
+                            warn!("No paths for event: {event:?}");
+                            continue;
+                        };
+                        debug!("handling event for path: '{:?}'", event_path);
+                        let Some(event_path_parent) = event_path.parent() else {
+                            warn!("path: '{:?}' has no parent", event_path);
                             continue;
                         };
                         let result = match event_path_parent {
                             _ if event_path_parent == &paths.query_dir_path => {
-                                Self::on_query_file_event(&event.path)
+                                Self::on_query_file_event(&event_path)
                             }
                             _ if event_path_parent == &paths.transfer_dir_path => {
-                                Self::on_transfer_file_event(&event.path)
+                                Self::on_transfer_file_event(&event_path)
                             }
                             _ if let Some(parent_parent) = event_path_parent.parent()
                                 && parent_parent == &paths.chunks_dir_path =>
@@ -90,7 +93,7 @@ impl TxThread {
                     }
                 }
                 Err(e) => {
-                    error!("TxThread notify error: {e}");
+                    error!("TxThread notify error: {e:?}");
                     continue;
                 }
             };

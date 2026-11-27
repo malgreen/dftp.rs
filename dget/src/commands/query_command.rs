@@ -9,7 +9,7 @@ use clap::{ArgMatches, Command};
 use dftp::{file::file_type::FileType, payload::file_query::FileQueryResponse};
 use log::warn;
 use notify::RecursiveMode;
-use notify_debouncer_mini::new_debouncer;
+use notify_debouncer_full::new_debouncer;
 
 use crate::{
     core::query::Query,
@@ -69,13 +69,12 @@ impl CliCommand for QueryCommand {
 
         let (tx, rx) = mpsc::channel();
 
-        let mut debouncer = new_debouncer(Duration::from_millis(100), tx)
+        let mut debouncer = new_debouncer(Duration::from_millis(100), None, tx)
             .expect("should be able to create a new notify debouncer");
 
         let query_file_path = Query::get_file_path_from_query_id(&query.request.query_id)?;
 
         debouncer
-            .watcher()
             .watch(&query_file_path, RecursiveMode::Recursive)
             .expect("should be able to watch the query's file");
 
@@ -94,19 +93,23 @@ impl CliCommand for QueryCommand {
                 Ok(events) => {
                     let events = events.expect("should be able to read notify events");
                     for event in events {
+                        let Some(event_path) = event.paths.last() else {
+                            warn!("No paths for event: {event:?}");
+                            continue;
+                        };
                         let Some(file_name_str) =
-                            event.path.file_name().unwrap_or_default().to_str()
+                            event_path.file_name().unwrap_or_default().to_str()
                         else {
-                            warn!("{:?} contains invalid unicode", event.path.file_name());
+                            warn!("{:?} contains invalid unicode", event_path.file_name());
                             continue;
                         };
                         if file_name_str
                             != Query::get_file_name_from_query_id(&query.request.query_id).as_str()
                         {
-                            warn!("{:?} is not {:?}", event.path.file_name(), file_name_str);
+                            warn!("{:?} is not {:?}", event_path.file_name(), file_name_str);
                             continue;
                         }
-                        let deserialized_query = Query::from_file_path(&event.path)?;
+                        let deserialized_query = Query::from_file_path(&event_path)?;
 
                         sent_request = !deserialized_query.waiting_to_request;
                         if !query.waiting_for_response
