@@ -283,6 +283,10 @@ impl Transfer {
             .join(Self::get_file_name_from_session_id(session_id)))
     }
 
+    pub fn get_file_path(&self) -> Result<PathBuf, DgetError> {
+        Ok(Self::get_file_path_from_session_id(&self.session_id)?)
+    }
+
     pub fn get_file_name_from_session_id(session_id: &SessionId) -> String {
         format!("{}.toml", const_hex::encode(session_id))
     }
@@ -328,9 +332,18 @@ impl Transfer {
             let packet = build_packet_for_payload(payload)?;
             info!("sending FileSenderRequest to {}", sender);
             send_packet_wait_for_ack(&packet, &sender)?;
+            info!("sent FileSenderRequest to {}", sender);
             self.senders_requested.insert(sender);
         }
-        self.to_file()?;
+
+        // NOTE: this is to avoid race conditions
+        // TODO: maybe have a Transfer::refresh(&self) that reads the file sets self to it?
+        let mut transfer = Transfer::from_file_path(&self.get_file_path()?)?;
+        for &sender in &self.senders_requested {
+            transfer.senders_requested.insert(sender);
+        }
+        transfer.to_file()?;
+        *self = transfer;
 
         Ok(())
     }
@@ -352,6 +365,10 @@ impl Transfer {
                 warn!("{:?} contains invalid unicode", file_path.file_name());
                 continue;
             };
+            if !fs::exists(&file_path)? {
+                warn!("{file_path:?} does not exist");
+                continue;
+            }
             // TODO: the register should probably be a map of file ids to files
             // this is way too inefficient
             let mut file = OpenOptions::new()
@@ -389,13 +406,17 @@ impl Transfer {
         let packet = build_packet_for_payload(payload)?;
         send_packet_wait_for_ack(&packet, &initiator_addr)?;
         info!("sent to {initiator_addr}");
-        self.send_file_sender_response = false;
+
+        let mut transfer = Transfer::from_file_path(&self.get_file_path()?)?;
+        transfer.send_file_sender_response = false;
         if ok {
-            self.sender_file_path = found_file_path;
-            self.send_file_receiver_requests = true; // TODO
-            self.file_receiver_request = Some(self.build_file_receiver_request()?);
+            transfer.sender_file_path = found_file_path;
+            transfer.send_file_receiver_requests = true; // TODO
+            transfer.file_receiver_request = Some(transfer.build_file_receiver_request()?);
         };
-        self.to_file()?;
+
+        transfer.to_file()?;
+        *self = transfer;
 
         Ok(())
     }
@@ -437,7 +458,14 @@ impl Transfer {
             info!("sent FileReceiverRequest to {receiver}");
             self.receivers_requested.insert(receiver);
         }
-        self.to_file()?;
+
+        // NOTE: below is to avoid race conditions
+        let mut transfer = Transfer::from_file_path(&self.get_file_path()?)?;
+        for &receiver in &self.receivers_requested {
+            transfer.receivers_requested.insert(receiver);
+        }
+        transfer.to_file()?;
+        *self = transfer;
 
         Ok(())
     }
@@ -456,12 +484,15 @@ impl Transfer {
             info!("sent FileReceiverResponseOk to {sender}");
             senders_responded_to.insert(sender.to_owned());
         }
+
+        let mut transfer = Transfer::from_file_path(&self.get_file_path()?)?;
         for sender in senders_responded_to {
-            self.senders_not_responded_to.remove(&sender);
-            self.valid_senders.insert(sender);
+            transfer.senders_not_responded_to.remove(&sender);
+            transfer.valid_senders.insert(sender);
         }
 
-        self.to_file()?;
+        transfer.to_file()?;
+        *self = transfer;
 
         Ok(())
     }
@@ -555,8 +586,13 @@ impl Transfer {
             }
         }
 
-        self.to_file()?;
-
+        // NOTE: to avoid race conditions
+        let mut transfer = Transfer::from_file_path(&self.get_file_path()?)?;
+        for &chunk_index in &self.requested_chunk_indices {
+            transfer.requested_chunk_indices.insert(chunk_index);
+        }
+        transfer.to_file()?;
+        *self = transfer;
         Ok(())
     }
 
@@ -588,7 +624,9 @@ impl Transfer {
             for &index in indices {
                 let Some(chunk_data) = file_chunks.get(index as usize) else {
                     // TODO: u64->usize unchecked cast
-                    return Err(DgetError::TransferError(TransferErrorKind::ChunkIndexInvalid(index)));
+                    return Err(DgetError::TransferError(
+                        TransferErrorKind::ChunkIndexInvalid(index),
+                    ));
                 };
                 let response = ChunkTransferResponse::new(self.session_id, index, chunk_data)?;
                 let payload = Payload::ChunkTransferResponseOk(response);
@@ -598,8 +636,12 @@ impl Transfer {
                 info!("sent chunk '{index}' to {addr}");
             }
         }
-        self.outgoing_chunk_indices = HashMap::new();
-        self.to_file()?;
+
+        // NOTE: to avoid race conditions
+        let mut transfer = Transfer::from_file_path(&self.get_file_path()?)?;
+        transfer.outgoing_chunk_indices = HashMap::new();
+        transfer.to_file()?;
+        *self = transfer;
 
         Ok(())
     }
@@ -646,13 +688,15 @@ impl Transfer {
 
         // 3. re-request chunks with incorrect hashes
         if wrong_indices.len() > 0 {
+            let mut transfer = Transfer::from_file_path(&self.get_file_path()?)?;
             for index in wrong_indices {
                 let index_u64 = index as u64; // TODO: unchecked
-                self.downloaded_chunk_indices.remove(&index_u64);
-                self.requested_chunk_indices.remove(&index_u64); // to re-request
+                transfer.downloaded_chunk_indices.remove(&index_u64);
+                transfer.requested_chunk_indices.remove(&index_u64); // to re-request
                 info!("re-requesting index {index} as it has incorrect hash")
             }
-            self.to_file()?;
+            transfer.to_file()?;
+            *self = transfer;
             return Ok(());
         }
 
@@ -680,9 +724,12 @@ impl Transfer {
         local_file.write_all(&local_file_buffer)?;
         local_file.unlock()?;
 
-        self.done = true;
-        self.downloaded_chunk_indices = HashSet::new(); // because the actual chunk files are deleted right after
-        self.to_file()?;
+        // NOTE: to avoid race conditions
+        let mut transfer = Transfer::from_file_path(&self.get_file_path()?)?;
+        transfer.done = true;
+        transfer.downloaded_chunk_indices = HashSet::new(); // because the actual chunk files are deleted right after
+        transfer.to_file()?;
+        *self = transfer;
 
         // 5. delete up the downloaded chunks
         fs::remove_dir_all(self.get_chunk_dir_path()?)?;

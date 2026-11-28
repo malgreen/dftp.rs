@@ -2,7 +2,6 @@ use std::{
     fs::{self, read_dir},
     path::Path,
     sync::mpsc::{self},
-    time::Duration,
 };
 
 use log::{debug, error, info, warn};
