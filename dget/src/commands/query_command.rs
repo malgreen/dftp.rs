@@ -12,7 +12,7 @@ use notify::RecursiveMode;
 use notify_debouncer_full::new_debouncer;
 
 use crate::{
-    core::query::Query,
+    core::{FS_DEBOUNCE_DURATION, query::Query},
     error::{
         DgetError::{self},
         QueryCommandErrorKind::{self},
@@ -69,7 +69,7 @@ impl CliCommand for QueryCommand {
 
         let (tx, rx) = mpsc::channel();
 
-        let mut debouncer = new_debouncer(Duration::from_millis(100), None, tx)
+        let mut debouncer = new_debouncer(FS_DEBOUNCE_DURATION, None, tx)
             .expect("should be able to create a new notify debouncer");
 
         let query_file_path = Query::get_file_path_from_query_id(&query.request.query_id)?;

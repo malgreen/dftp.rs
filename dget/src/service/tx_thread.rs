@@ -10,7 +10,7 @@ use notify::RecursiveMode;
 use notify_debouncer_full::new_debouncer;
 
 use crate::{
-    core::{paths::Paths, query::Query, transfer::Transfer},
+    core::{FS_DEBOUNCE_DURATION, paths::Paths, query::Query, transfer::Transfer},
     error::{
         DgetError::{self},
         TransferErrorKind,
@@ -29,7 +29,7 @@ impl TxThread {
 
         let (tx, rx) = mpsc::channel();
 
-        let mut debouncer = new_debouncer(Duration::from_millis(500), None, tx)
+        let mut debouncer = new_debouncer(FS_DEBOUNCE_DURATION, None, tx)
             .expect("should be able to create a new notify debouncer");
 
         debouncer
