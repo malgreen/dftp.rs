@@ -1,6 +1,11 @@
-use std::path::{self};
+use std::{
+    fs::{self, OpenOptions},
+    io::Read,
+    path::{self},
+};
 
 use clap::{ArgAction, Command};
+use dftp::file::{file_id::build_file_id, file_type::FileType};
 
 use crate::{
     core::register::Register,
@@ -105,12 +110,43 @@ impl CliCommand for RegisterListSubCommand {
     fn parse(_: &clap::ArgMatches) -> Result<(), DgetError> {
         let register = Register::from_register_file_path()?;
 
-        // TODO: pretty print
-        for file in register.files.into_iter() {
+        // TODO: improve
+        for file in register.files {
+            if !fs::exists(&file)? {
+                // register.files.remove(file);
+                continue;
+            }
+            let Some(file_name_str) = file.file_name().unwrap_or_default().to_str() else {
+                return Err(RegisterCommandError(UnicodeError));
+            };
+
+            let mut open_file = OpenOptions::new().read(true).open(&file)?;
+            let mut file_content = vec![];
+            open_file.lock()?;
+            open_file.read_to_end(&mut file_content)?;
+            open_file.unlock()?;
+
+            let file_id = build_file_id(file_name_str, &file_content);
+
+            let file_type = FileType::from_file_extension(
+                file.extension()
+                    .unwrap_or_default()
+                    .to_str()
+                    .unwrap_or_default(),
+            );
+
             let Ok(file_string) = file.into_string() else {
                 return Err(RegisterCommandError(UnicodeError));
             };
-            println!("(TEMP) {file_string}")
+
+            println!(
+                "
+path: {file_string}
+id: {}
+type: {file_type:?}
+",
+                const_hex::encode(file_id),
+            )
         }
 
         Ok(())
