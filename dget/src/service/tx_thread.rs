@@ -66,7 +66,7 @@ impl TxThread {
                             }
                         };
                         if let Err(e) = result {
-                            error!("TxThread error: {e}")
+                            error!("TxThread error for {event_path:?}: {e}")
                         }
                     }
                 }
@@ -125,8 +125,6 @@ impl TxThread {
             transfer.send_file_sender_responses_if_necessary()?;
 
             transfer.send_file_receiver_requests_if_necessary()?;
-
-            transfer.send_chunk_transfer_responses_if_necessary()?;
         }
 
         if transfer.am_receiver {
@@ -136,6 +134,9 @@ impl TxThread {
 
             transfer.finalize_transfer_if_possible()?;
         }
+
+        transfer.send_chunk_transfer_responses_if_necessary()?;
+
         Ok(())
     }
 

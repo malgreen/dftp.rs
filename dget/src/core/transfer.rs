@@ -601,23 +601,38 @@ impl Transfer {
             return Ok(());
         }
 
-        let Some(file_path) = &self.sender_file_path else {
-            warn!("should send ChunkTransferResponses, but sender_file_path is None");
-            return Ok(());
+        let file_chunks = if let Some(file_path) = &self.sender_file_path {
+            let mut file = OpenOptions::new()
+                .read(true)
+                .write(false)
+                .create(false)
+                .open(&file_path)?;
+
+            let mut file_buffer = vec![];
+
+            file.lock()?;
+            file.read_to_end(&mut file_buffer)?;
+            file.unlock()?;
+            build_file_chunks(&file_buffer, self.chunk_size)
+        } else {
+            // if a receiver, gather chunks from chunks directory
+            let mut downloaded_chunks = vec![];
+            for &index in &self.downloaded_chunk_indices {
+                let chunk_file_path = self.get_chunk_file_path(index)?; // FIXME: this means a new Paths object is constructed for every chunk
+                let mut chunk_file = OpenOptions::new()
+                    .read(true)
+                    .write(false)
+                    .create(false)
+                    .open(chunk_file_path)?;
+                let mut file_buffer = vec![];
+                chunk_file.lock()?;
+                chunk_file.read_to_end(&mut file_buffer)?;
+                chunk_file.unlock()?;
+                downloaded_chunks.push(file_buffer.into_boxed_slice());
+            }
+            downloaded_chunks.into()
         };
 
-        let mut file = OpenOptions::new()
-            .read(true)
-            .write(false)
-            .create(false)
-            .open(&file_path)?;
-
-        let mut file_buffer = vec![];
-
-        file.lock()?;
-        file.read_to_end(&mut file_buffer)?;
-        file.unlock()?;
-        let file_chunks = build_file_chunks(&file_buffer, self.chunk_size);
         // TODO: optimization?
         for (addr, indices) in &self.outgoing_chunk_indices {
             info!("sending indices to {addr}");
