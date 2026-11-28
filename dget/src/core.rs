@@ -13,14 +13,18 @@ pub mod query;
 pub mod register;
 pub mod transfer;
 
+pub const UDP_RECV_PORT: u16 = 59060;
+pub const UDP_TIMEOUT: Duration = Duration::from_secs(5);
+
 pub fn send_packet_wait_for_ack(packet: &Packet, to_ip_address: &IpAddr) -> Result<(), DgetError> {
     let mut packet_buffer = vec![0u8; packet.size_in_bytes()];
     packet.to_bytes_buffer(&mut packet_buffer)?;
     packet_buffer.shrink_to_fit();
 
     let socket = UdpSocket::bind("0.0.0.0:0")?;
-    socket.set_read_timeout(Some(Duration::from_secs(5)))?;
-    let to_sock_addr = SocketAddr::new(*to_ip_address, 34254);
+    // socket.set_write_timeout(Some(UDP_TIMEOUT))?;
+    socket.set_read_timeout(Some(UDP_TIMEOUT))?;
+    let to_sock_addr = SocketAddr::new(*to_ip_address, UDP_RECV_PORT);
     let received_ack = false;
     while !received_ack {
         socket.send_to(&packet_buffer, to_sock_addr)?;

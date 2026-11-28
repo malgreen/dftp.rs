@@ -2,7 +2,7 @@ use std::{
     collections::HashSet,
     fs::OpenOptions,
     io::Write,
-    net::{IpAddr, UdpSocket},
+    net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket},
     thread,
     time::Duration,
 };
@@ -24,7 +24,7 @@ use dftp::{
 use log::{error, info, warn};
 
 use crate::{
-    core::{query::Query, transfer::Transfer},
+    core::{UDP_RECV_PORT, query::Query, transfer::Transfer},
     error::{
         DgetError::{self, WrongPeerAddr},
         TransferErrorKind,
@@ -37,8 +37,11 @@ pub struct RxThread;
 impl RxThread {
     pub fn run() {
         // NOTE: expects are used for unrecoverable errors
-        let udp_socket =
-            UdpSocket::bind("0.0.0.0:34254").expect("should be able to bind to port 34254");
+        let udp_socket = UdpSocket::bind(SocketAddr::new(
+            IpAddr::V4(Ipv4Addr::new(0, 0, 0, 0)),
+            UDP_RECV_PORT,
+        ))
+        .expect("should be able to bind to port 34254");
         let mut udp_buffer = [0u8; u16::MAX as usize];
         loop {
             let (length, origin) = match udp_socket.recv_from(&mut udp_buffer) {
