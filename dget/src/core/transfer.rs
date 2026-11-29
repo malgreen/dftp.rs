@@ -4,7 +4,8 @@ use std::{
     io::{Read, Write},
     net::IpAddr,
     path::PathBuf,
-    time::{SystemTime, UNIX_EPOCH},
+    thread,
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 use dftp::{
@@ -340,6 +341,7 @@ impl Transfer {
 
         // NOTE: this is to avoid race conditions
         // TODO: maybe have a Transfer::refresh(&self) that reads the file sets self to it?
+        thread::sleep(Duration::from_millis(500)); // FIXME: ugly hack for a race condition
         let mut transfer = Transfer::from_file_path(&self.get_file_path()?)?;
         for &sender in &self.senders_requested {
             transfer.senders_requested.insert(sender);

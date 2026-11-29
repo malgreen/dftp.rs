@@ -42,6 +42,7 @@ impl TxThread {
                     for event in events {
                         if event.kind.is_remove() {
                             // don't need to check deleted files
+                            // TODO: does not work on macOS
                             continue;
                         }
                         let Some(event_path) = event.paths.last() else {
