@@ -606,7 +606,8 @@ impl Transfer {
             return Ok(());
         }
 
-        let file_chunks = if let Some(file_path) = &self.local_file_path {
+        let file_chunk_hash_map = if let Some(file_path) = &self.local_file_path {
+            // if a sender, build chunks from original file
             let mut file = OpenOptions::new()
                 .read(true)
                 .write(false)
@@ -618,10 +619,17 @@ impl Transfer {
             file.lock()?;
             file.read_to_end(&mut file_buffer)?;
             file.unlock()?;
-            build_file_chunks(&file_buffer, self.chunk_size)
+
+            let mut file_chunk_hash_map = HashMap::new();
+            let file_chunks = build_file_chunks(&file_buffer, self.chunk_size);
+
+            for i in 0..file_chunks.len() {
+                file_chunk_hash_map.insert(i as u64, file_chunks[i].clone()); // FIXME: this clones memory that should be moved but
+            }
+            file_chunk_hash_map
         } else {
-            // if a receiver, gather chunks from chunks directory
-            let mut downloaded_chunks = vec![];
+            // if a receiver, build chunks from chunks directory
+            let mut file_chunk_hash_map = HashMap::new();
             for &index in &self.downloaded_chunk_indices {
                 let chunk_file_path = self.get_chunk_file_path(index)?; // FIXME: this means a new Paths object is constructed for every chunk
                 let mut chunk_file = OpenOptions::new()
@@ -633,22 +641,21 @@ impl Transfer {
                 chunk_file.lock()?;
                 chunk_file.read_to_end(&mut file_buffer)?;
                 chunk_file.unlock()?;
-                downloaded_chunks.push(file_buffer.into_boxed_slice());
+                file_chunk_hash_map.insert(index, file_buffer.into_boxed_slice());
             }
-            downloaded_chunks.into()
+            file_chunk_hash_map
         };
 
         // TODO: optimization?
         for (addr, indices) in &self.outgoing_chunk_indices {
             debug!("sending indices to {addr}");
-            for &index in indices {
-                let Some(chunk_data) = file_chunks.get(index as usize) else {
-                    // TODO: u64->usize unchecked cast
+            for index in indices {
+                let Some(chunk_data) = file_chunk_hash_map.get(index) else {
                     return Err(DgetError::TransferError(
-                        TransferErrorKind::ChunkIndexInvalid(index),
+                        TransferErrorKind::ChunkIndexInvalid(*index),
                     ));
                 };
-                let response = ChunkTransferResponse::new(self.session_id, index, chunk_data)?;
+                let response = ChunkTransferResponse::new(self.session_id, *index, chunk_data)?;
                 let payload = Payload::ChunkTransferResponseOk(response);
                 let packet = build_packet_for_payload(payload)?;
                 debug!("sending chunk '{index}' to {addr}");
