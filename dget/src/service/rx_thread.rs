@@ -21,7 +21,7 @@ use dftp::{
     session::session_id::SessionId,
     traits::ByteSerializable,
 };
-use log::{error, info, warn};
+use log::{debug, error, info, warn};
 
 use crate::{
     core::{UDP_RECV_PORT, query::Query, transfer::Transfer},
@@ -51,7 +51,7 @@ impl RxThread {
                     continue;
                 }
             };
-            info!("UDP packet received -- length: {length} -- origin: {origin} --",);
+            debug!("UDP packet received -- length: {length} -- origin: {origin} --",);
 
             // TODO: clean up some duplicate code
             let packet = match Packet::from_bytes(&udp_buffer[0..length]) {
@@ -89,7 +89,7 @@ impl RxThread {
                 // NOTE: to avoid Tx/Rx race condition
                 thread::sleep(Duration::from_secs(1));
             }
-            info!(
+            debug!(
                 "Packet parsed -- header checksum: {} -- payload checksum: {} -- payload code: {} -- payload length: {} --",
                 packet.header.header_checksum,
                 packet.header.payload_checksum,

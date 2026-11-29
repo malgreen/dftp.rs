@@ -40,6 +40,10 @@ impl TxThread {
             match notify_result {
                 Ok(events) => {
                     for event in events {
+                        if event.kind.is_remove() {
+                            // don't need to check deleted files
+                            continue;
+                        }
                         let Some(event_path) = event.paths.last() else {
                             warn!("No paths for event: {event:?}");
                             continue;

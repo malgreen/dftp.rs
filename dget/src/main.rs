@@ -1,3 +1,5 @@
+use std::env;
+
 use crate::{
     commands::{
         query_command::QueryCommand, register_command::RegisterCommand,
@@ -7,8 +9,8 @@ use crate::{
     error::{DgetError, RootCommandErrorKind},
     traits::CliCommand,
 };
-use log::error;
-use simplelog::SimpleLogger;
+use log::{LevelFilter, error};
+use simplelog::{ColorChoice, Config, TermLogger, TerminalMode};
 
 mod commands;
 mod core;
@@ -17,12 +19,26 @@ mod service;
 mod traits;
 
 fn main() {
-    SimpleLogger::init(simplelog::LevelFilter::Info, simplelog::Config::default()).unwrap();
+    let log_level = match env::var("DGET_LOG_LEVEL") {
+        Ok(s) => match s.to_lowercase().as_str() {
+            "trace" => LevelFilter::Info,
+            "debug" => LevelFilter::Debug,
+            _ => LevelFilter::Info,
+        },
+        Err(_) => LevelFilter::Info,
+    };
+    // TODO: log to file?
+    TermLogger::init(
+        log_level,
+        Config::default(),
+        TerminalMode::Stdout,
+        ColorChoice::Auto,
+    )
+    .expect("should be able to init logger");
 
     let cli = commands::root_command();
 
     let matches = cli.get_matches();
-    // let result: Result<_, DgetError>;
 
     let result = match matches.subcommand() {
         Some((RegisterCommand::NAME, matches)) => RegisterCommand::parse(matches),
