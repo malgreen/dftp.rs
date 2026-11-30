@@ -21,8 +21,12 @@ mod traits;
 fn main() {
     let log_level = match env::var("DGET_LOG_LEVEL") {
         Ok(s) => match s.to_lowercase().as_str() {
-            "trace" => LevelFilter::Info,
+            "off" => LevelFilter::Off,
+            "error" => LevelFilter::Error,
+            "warn" => LevelFilter::Warn,
+            "info" => LevelFilter::Info,
             "debug" => LevelFilter::Debug,
+            "trace" => LevelFilter::Trace,
             _ => LevelFilter::Info,
         },
         Err(_) => LevelFilter::Info,
