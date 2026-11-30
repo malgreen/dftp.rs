@@ -1,0 +1,32 @@
+services:
+  peer_sender:
+    image: dget
+    networks:
+      testing:
+        ipv4_address: 10.5.0.2
+    environment:
+      - DGET_LOG_LEVEL=info
+    command: ./sender.sh
+
+  peer_receiver:
+    image: dget
+    networks:
+      testing:
+        ipv4_address: 10.5.0.3
+    environment:
+      - DGET_LOG_LEVEL=info
+    command: bash -c "
+      ./receiver.sh \
+      -f 10.5.0.2 \
+      -t 10.5.0.3 \
+      -c 32768 \
+      -i 46dd7291162d8cc0875870fb3b9c310a41ea0d30d34d49578c4ccae8c9d0f03c
+      "
+
+networks:
+  testing:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 10.5.0.0/16
+          gateway: 10.5.0.1
