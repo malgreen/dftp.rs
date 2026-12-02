@@ -1,4 +1,3 @@
 (A) bug: race condition when acting as both initiator and sender (send_file_sender_requests_if_necessary .to_file overwrites recv_file_sender_request .to_file)
-(B) some m2o bugs are present, hard to track down...
-(C) IPv6 addresses are currently unsupported (due to problems binding)
+(B) IPv6 addresses are currently unsupported (due to problems binding)
 (E) use size_of_val() instead of size_of::<type>()?

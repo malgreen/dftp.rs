@@ -19,9 +19,9 @@ pub fn root_command() -> clap::Command {
         .propagate_version(true)
         .subcommand_required(true)
         .arg_required_else_help(true)
-        .subcommand(RegisterCommand::build())
-        .subcommand(ServiceCommand::build())
         .subcommand(QueryCommand::build())
         .subcommand(TransferCommand::build())
+        .subcommand(RegisterCommand::build())
+        .subcommand(ServiceCommand::build())
         .subcommand(StatusCommand::build())
 }

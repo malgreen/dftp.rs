@@ -51,8 +51,6 @@ pub fn send_packet_wait_for_ack(packet: &Packet, to_ip_address: &IpAddr) -> Resu
         };
     }
 
-    warn!("{}", socket.local_addr()?);
-    
     // TODO: sleep thread if sending to self to avoid race conditions between Tx and Rx
 
     Ok(())

@@ -88,6 +88,7 @@ impl Transfer {
         chunk_size: u16,
     ) -> Result<Self, DgetError> {
         let timestamp = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs();
+        info!("creating new transfer at time '{timestamp}'");
         let session_id = build_session_id(file_id, chunk_size, timestamp);
         let senders_as_u128s: Vec<u128> = senders.iter().map(|s| ip_addr_to_u128(s)).collect();
         let receivers_as_u128s: Vec<u128> = receivers.iter().map(|r| ip_addr_to_u128(r)).collect();
@@ -650,7 +651,7 @@ impl Transfer {
 
         // TODO: optimization?
         for (addr, indices) in &self.outgoing_chunk_indices {
-            debug!("sending indices to {addr}");
+            info!("sending {indices:?} to {addr}");
             for index in indices {
                 let Some(chunk_data) = file_chunk_hash_map.get(index) else {
                     return Err(DgetError::TransferError(
@@ -662,7 +663,7 @@ impl Transfer {
                 let packet = build_packet_for_payload(payload)?;
                 debug!("sending chunk '{index}' to {addr}");
                 send_packet_wait_for_ack(&packet, &addr)?;
-                info!("sent chunk '{index}' to {addr}");
+                debug!("sent chunk '{index}' to {addr}");
             }
         }
 
@@ -746,8 +747,9 @@ impl Transfer {
             .write(true)
             .create(true)
             .open(&local_file_path)?;
+        let timestamp = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs();
         info!(
-            "transfer complete... saving as '{local_file_path:?}', cleaning chunks, and adding file to register"
+            "transfer complete at time: '{timestamp}' - saving as '{local_file_path:?}', cleaning chunks, and adding file to register"
         );
         local_file.lock()?;
         local_file.write_all(&local_file_buffer)?;

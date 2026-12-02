@@ -96,7 +96,7 @@ impl RxThread {
                 packet.header.payload_code,
                 packet.header.payload_length
             );
-            info!(
+            debug!(
                 "Handling payload of type '{}' from '{}' ",
                 packet.payload, origin
             );
