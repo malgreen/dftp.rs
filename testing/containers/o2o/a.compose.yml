@@ -1,3 +1,4 @@
+name: "dget-o2o-a"
 services:
   peer_sender:
     image: dget

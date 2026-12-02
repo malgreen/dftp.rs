@@ -6,8 +6,10 @@ echo "register ls";
 dget register ls
 
 # script arguments are passed on to `dget transfer`
-echo "transfer"
-dget transfer "$@"
+if [ "$#" -gt 0 ]; then
+    echo "transfer"
+    dget transfer "$@"
+fi
 
 echo "service run"
 dget service run
