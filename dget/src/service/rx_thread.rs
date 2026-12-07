@@ -41,9 +41,10 @@ impl RxThread {
             IpAddr::V4(Ipv4Addr::new(0, 0, 0, 0)),
             UDP_RECV_PORT,
         ))
-        .expect("should be able to bind to port 34254");
+        .expect("should be able to bind to port 59060");
         let mut udp_buffer = [0u8; u16::MAX as usize];
         loop {
+            debug!("waiting for UDP packet on {udp_socket:?}");
             let (length, origin) = match udp_socket.recv_from(&mut udp_buffer) {
                 Ok((l, o)) => (l, o),
                 Err(e) => {

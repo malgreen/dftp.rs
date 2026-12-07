@@ -4,7 +4,7 @@ use std::{
 };
 
 use dftp::{header::Header, packet::Packet, payload::Payload, traits::ByteSerializable};
-use log::warn;
+use log::{debug, warn};
 
 use crate::error::DgetError::{self, WrongPeerAddr};
 
@@ -29,6 +29,10 @@ pub fn send_packet_wait_for_ack(packet: &Packet, to_ip_address: &IpAddr) -> Resu
     let received_ack = false;
     while !received_ack {
         socket.send_to(&packet_buffer, to_sock_addr)?;
+        debug!(
+            "waiting for acknowledgement for {} from {}",
+            packet.payload, to_sock_addr
+        );
         let mut recv_buffer = [0u8; u16::MAX as usize];
         let Ok((length, origin)) = socket.recv_from(&mut recv_buffer) else {
             continue;
