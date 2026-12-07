@@ -5,6 +5,8 @@ docker-build:
 # o2o
 o2o-a: clean
     docker compose -f o2o/a.compose.yml up
+o2o-b: clean
+    docker compose -f o2o/b.compose.yml up
 
 # o2m
 o2m-a: clean
@@ -22,6 +24,7 @@ m2o-b: clean
 
 clean:
     docker compose -f o2o/a.compose.yml down
+    docker compose -f o2o/b.compose.yml down
     docker compose -f o2m/a.compose.yml down
     docker compose -f o2m/b.compose.yml down
     docker compose -f m2o/a.compose.yml down

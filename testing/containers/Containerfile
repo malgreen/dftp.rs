@@ -10,7 +10,7 @@ RUN cargo build --release --target x86_64-unknown-linux-musl
 
 
 FROM alpine:latest AS run-container
-RUN apk add bash
+RUN apk add bash iproute2-tc
 
 COPY --from=build-container /build/target/x86_64-unknown-linux-musl/release/dget /bin/
 COPY --from=build-container /build/testing/nasa_artemis_2_liftoff.mp4 .

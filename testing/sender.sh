@@ -1,5 +1,12 @@
 #!/bin/bash
 
+# packet loss setup
+if ! [[ -z "${PACKET_LOSS}" ]]
+then
+    tc qdisc add dev eth0 root netem loss ${PACKET_LOSS}%
+fi
+
+# dget setup
 echo "register add"
 dget register add -p nasa_artemis_2_liftoff.mp4
 
