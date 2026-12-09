@@ -61,11 +61,6 @@ impl TxThread {
                             _ if event_path_parent == &paths.transfer_dir_path => {
                                 Self::on_transfer_file_event(&event_path)
                             }
-                            _ if let Some(parent_parent) = event_path_parent.parent()
-                                && parent_parent == &paths.chunks_dir_path =>
-                            {
-                                Self::on_chunk_dir_event(event_path_parent)
-                            }
                             _ => {
                                 continue;
                             }
@@ -118,7 +113,12 @@ impl TxThread {
     fn on_transfer_file_event(transfer_file_path: &Path) -> Result<(), DgetError> {
         info!("handling event for transfer file: '{transfer_file_path:?}'");
         let mut transfer = Transfer::from_file_path(transfer_file_path)?;
-        if transfer.done {
+        if transfer.done
+            && transfer // TODO: maybe remove this
+                .outgoing_chunk_indices
+                .values()
+                .all(|s| s.is_empty())
+        {
             return Ok(());
         }
 
@@ -145,51 +145,6 @@ impl TxThread {
         Ok(())
     }
 
-    fn on_chunk_dir_event(chunk_dir_path: &Path) -> Result<(), DgetError> {
-        let Some(dir_name_os_str) = chunk_dir_path.file_name() else {
-            return Err(DgetError::TransferError(
-                TransferErrorKind::ChunkDirectoryPathDoesNotContainName,
-            ));
-        };
-        let Some(dir_name_str) = dir_name_os_str.to_str() else {
-            return Err(DgetError::TransferError(
-                TransferErrorKind::ChunkDirectoryPathDoesContainsInvalidUnicode,
-            ));
-        };
-        let session_id = const_hex::decode(&dir_name_str)?;
-        let Ok(session_id): Result<[u8; 32], _> = session_id.try_into() else {
-            return Err(DgetError::TransferError(
-                TransferErrorKind::ChunkDirectoryPathIsInvalidSessionId(
-                    chunk_dir_path.to_path_buf(),
-                ),
-            ));
-        };
-        let mut transfer = Transfer::from_session_id(session_id)?;
-        for file in fs::read_dir(chunk_dir_path)? {
-            let Ok(file) = file else {
-                warn!("invalid file: '{file:?}'");
-                continue;
-            };
-            let file_path = file.path();
-            let file_stem_string = file_path
-                .file_stem()
-                .unwrap_or_default()
-                .to_str()
-                .unwrap_or("<invalid file name>"); // TODO: should be fine?
-            let Ok(file_stem_u64) = u64::from_str_radix(&file_stem_string, 10) else {
-                warn!("file: '{file_path:?}' cannot be decoded to u64");
-                continue;
-            };
-            if !transfer.total_chunk_indices.contains(&file_stem_u64) {
-                warn!("chunk index: '{file_stem_u64:?}' is not in 'total_chunk_indices'");
-                continue;
-            }
-            transfer.downloaded_chunk_indices.insert(file_stem_u64);
-        }
-        transfer.to_file()?;
-        Ok(())
-    }
-
     fn check_data_dir(paths: &Paths) {
         info!("checking: {:?}", paths.project_dirs.data_dir());
         if let Err(e) = Self::on_query_dir_event(&paths.query_dir_path) {
@@ -207,24 +162,6 @@ impl TxThread {
             };
             if let Err(e) = Self::on_transfer_file_event(&file.path()) {
                 error!("on_transfer_file_event error: {e}");
-                continue;
-            }
-            let transfer = match Transfer::from_file_path(&file.path()) {
-                Ok(t) => t,
-                Err(e) => {
-                    error!("file is not transfer: {e}");
-                    continue;
-                }
-            };
-            let chunk_dir_path = match transfer.get_chunk_dir_path() {
-                Ok(d) => d,
-                Err(e) => {
-                    error!("transfer.get_chunk_dir_path: {e}");
-                    continue;
-                }
-            };
-            if let Err(e) = Self::on_chunk_dir_event(&chunk_dir_path) {
-                error!("on_chunk_dir_event error: {e}");
                 continue;
             }
         }

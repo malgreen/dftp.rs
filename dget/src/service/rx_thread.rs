@@ -312,7 +312,11 @@ impl RxThread {
         request: ChunkTransferRequest,
     ) -> Result<(), DgetError> {
         let mut transfer = Transfer::from_session_id(request.session_id)?;
-        let mut chunk_indices_to_send = HashSet::new();
+        // to avoid overwriting existing outgoing_chunk_indices entries
+        let mut chunk_indices_to_send = match transfer.outgoing_chunk_indices.get(&from_addr) {
+            Some(existing) => existing.clone(),
+            None => HashSet::new(),
+        };
         for r in request.chunk_indices {
             chunk_indices_to_send.insert(r);
         }
@@ -338,6 +342,11 @@ impl RxThread {
         response: ChunkTransferResponse,
     ) -> Result<(), DgetError> {
         let transfer = Transfer::from_session_id(response.session_id)?;
+        if !transfer.total_chunk_indices.contains(&response.chunk_index) {
+            return Err(DgetError::TransferError(
+                TransferErrorKind::ChunkIndexInvalid(response.chunk_index),
+            ));
+        }
 
         let chunk_file_path = transfer.get_chunk_file_path(response.chunk_index)?;
 
@@ -351,6 +360,13 @@ impl RxThread {
         chunk_file.set_len(0)?;
         chunk_file.write_all(&response.chunk_data)?;
         chunk_file.unlock()?;
+
+        // to avoid race conditions
+        let mut transfer = Transfer::from_session_id(response.session_id)?;
+        transfer
+            .downloaded_chunk_indices
+            .insert(response.chunk_index);
+        transfer.to_file()?;
 
         Ok(())
     }

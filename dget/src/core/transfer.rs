@@ -13,7 +13,7 @@ use dftp::{
         MAX_CHUNK_INDICES_PER_REQUEST, MAX_FILE_HASH_TREE_HEIGHT, MAX_FILE_HASH_TREE_SIZE,
     },
     file::{
-        file_chunk::build_file_chunks,
+        file_chunk::{build_file_chunks, get_chunk_amount},
         file_hash_tree::{build_file_hash_tree, compare_file_hash_trees},
         file_id::{FileId, build_file_id},
     },
@@ -417,7 +417,18 @@ impl Transfer {
         if ok {
             transfer.local_file_path = found_file_path;
             transfer.send_file_receiver_requests = true; // TODO
-            transfer.file_receiver_request = Some(transfer.build_file_receiver_request()?);
+            let file_receiver_request = transfer.build_file_receiver_request()?;
+            // the sender should have all chunk indices downloaded
+            let mut chunk_indices = HashSet::<u64>::new();
+            for i in 0..get_chunk_amount(
+                file_receiver_request.file_size,
+                file_receiver_request.chunk_size,
+            ) {
+                chunk_indices.insert(i);
+            }
+            transfer.total_chunk_indices = chunk_indices.clone();
+            transfer.downloaded_chunk_indices = chunk_indices;
+            transfer.file_receiver_request = Some(file_receiver_request);
         };
 
         transfer.to_file()?;
@@ -576,11 +587,14 @@ impl Transfer {
                 warn!("could not find receiver '{receiver}' in file_receiver_request.receivers");
                 continue;
             };
-            let receiver_indices: Vec<u64> = indices_to_request_from_receivers
+            let mut receiver_indices: Vec<u64> = indices_to_request_from_receivers
                 .iter()
                 .filter(|&j| (j + receiver_id as u64) % receivers_count == 0) // TODO: unchecked
                 .copied()
                 .collect();
+            if receiver_indices.len() > MAX_CHUNK_INDICES_PER_REQUEST {
+                receiver_indices.drain(MAX_CHUNK_INDICES_PER_REQUEST - 1..);
+            }
             if receiver_indices.len() < 1 {
                 info!("skipping ChunkTransferRequest to receiver '{receiver}' with 0 indices");
                 continue;
@@ -605,7 +619,11 @@ impl Transfer {
     }
 
     pub fn send_chunk_transfer_responses_if_necessary(&mut self) -> Result<(), DgetError> {
-        if self.outgoing_chunk_indices.values().len() < 1 {
+        if self
+            .outgoing_chunk_indices
+            .values()
+            .all(|set| set.is_empty())
+        {
             return Ok(());
         }
 
@@ -649,14 +667,23 @@ impl Transfer {
             file_chunk_hash_map
         };
 
-        // TODO: optimization?
+        // TODO: optimization
+        let mut sent_indices_map: HashMap<IpAddr, HashSet<u64>> = HashMap::new();
         for (addr, indices) in &self.outgoing_chunk_indices {
+            // remove indices that are not available to send
+            let indices: HashSet<u64> = indices
+                .intersection(&self.downloaded_chunk_indices)
+                .copied()
+                .collect();
+            if indices.is_empty() {
+                continue;
+            }
             info!("sending {indices:?} to {addr}");
-            for index in indices {
+            let mut sent_indices_set = HashSet::new();
+            for index in &indices {
                 let Some(chunk_data) = file_chunk_hash_map.get(index) else {
-                    return Err(DgetError::TransferError(
-                        TransferErrorKind::ChunkIndexInvalid(*index),
-                    ));
+                    debug!("can't send chunk index {index}");
+                    continue;
                 };
                 let response = ChunkTransferResponse::new(self.session_id, *index, chunk_data)?;
                 let payload = Payload::ChunkTransferResponseOk(response);
@@ -664,12 +691,34 @@ impl Transfer {
                 debug!("sending chunk '{index}' to {addr}");
                 send_packet_wait_for_ack(&packet, &addr)?;
                 debug!("sent chunk '{index}' to {addr}");
+                sent_indices_set.insert(*index);
             }
+            if sent_indices_set.is_empty() {
+                continue;
+            }
+            sent_indices_map.insert(*addr, sent_indices_set);
+        }
+
+        if sent_indices_map.len() < 1 {
+            return Ok(());
         }
 
         // NOTE: to avoid race conditions
         let mut transfer = Transfer::from_file_path(&self.get_file_path()?)?;
-        transfer.outgoing_chunk_indices = HashMap::new();
+        for (addr, sent_indices_set) in sent_indices_map {
+            // TODO: could be improved?
+            let Some(outgoing_indices_set) = transfer.outgoing_chunk_indices.get_mut(&addr) else {
+                warn!("sent chunk to address not in `outgoing_chunk_indices`");
+                continue;
+            };
+            for index in sent_indices_set {
+                outgoing_indices_set.remove(&index);
+            }
+            if outgoing_indices_set.is_empty() {
+                transfer.outgoing_chunk_indices.remove(&addr);
+            }
+        }
+
         transfer.to_file()?;
         *self = transfer;
 
@@ -678,6 +727,9 @@ impl Transfer {
 
     pub fn finalize_transfer_if_possible(&mut self) -> Result<(), DgetError> {
         if self.downloaded_chunk_indices != self.total_chunk_indices {
+            return Ok(());
+        }
+        if self.outgoing_chunk_indices.values().any(|s| !s.is_empty()) {
             return Ok(());
         }
 
