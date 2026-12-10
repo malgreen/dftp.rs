@@ -4,6 +4,10 @@ from os.path import dirname
 
 import matplotlib.pyplot as plt
 
+plt.rcParams["svg.fonttype"] = "none"
+plt.rcParams["font.family"] = "Libertinus Serif"
+plt.rcParams["font.size"] = 14
+
 data_path = dirname(dirname(__file__)) + os.sep + "data"
 graphs_path = dirname(dirname(__file__)) + os.sep + "graphs"
 csv_files = os.listdir(data_path)
@@ -36,5 +40,8 @@ for file_name in csv_files:
     axes.plot(x_values, total_values, color="black")
     axes.plot(x_values, overhead_values, color="black", linestyle="dotted")
     axes.legend(labels=("Total", "Overhead"))
-    fig.savefig(graphs_path + os.sep + file_name.removesuffix(".csv") + ".svg")
+    fig.savefig(
+        graphs_path + os.sep + file_name.removesuffix(".csv") + ".svg",
+        bbox_inches="tight",
+    )
     plt.close(fig)
