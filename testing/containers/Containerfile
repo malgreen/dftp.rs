@@ -1,4 +1,4 @@
-FROM rust:1.100.0-slim-trixie AS build-container
+FROM rust:1.100.0-slim-trixie AS builder
 
 RUN apt-get update
 RUN apt-get install -y musl-tools
@@ -8,15 +8,14 @@ WORKDIR /build
 COPY . .
 RUN cargo build --release --target x86_64-unknown-linux-musl
 
-
-FROM alpine:latest AS run-container
+FROM alpine:latest
 RUN apk add bash iproute2-tc
 
-COPY --from=build-container /build/target/x86_64-unknown-linux-musl/release/dget /bin/
-COPY --from=build-container /build/testing/nasa_artemis_2_liftoff.mp4 .
-COPY --from=build-container /build/testing/receiver.sh .
+COPY --from=builder /build/target/x86_64-unknown-linux-musl/release/dget /bin/
+COPY --from=builder /build/testing/nasa_artemis_2_liftoff.mp4 .
+COPY --from=builder /build/testing/receiver.sh .
 RUN chmod +x receiver.sh
-COPY --from=build-container /build/testing/sender.sh .
+COPY --from=builder /build/testing/sender.sh .
 RUN chmod +x sender.sh
 
 CMD ["/bin/sh"]
