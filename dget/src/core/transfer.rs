@@ -810,11 +810,10 @@ impl Transfer {
         // NOTE: to avoid race conditions
         let mut transfer = Transfer::from_file_path(&self.get_file_path()?)?;
         transfer.done = true;
-        transfer.downloaded_chunk_indices = HashSet::new(); // because the actual chunk files are deleted right after
-        transfer.to_file()?;
         if transfer.local_file_path.is_none() {
             transfer.local_file_path = Some(local_file_path.clone());
         }
+        transfer.to_file()?;
         *self = transfer;
 
         // 5. delete up the downloaded chunks
