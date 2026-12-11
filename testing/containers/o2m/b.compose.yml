@@ -34,12 +34,89 @@ services:
         ipv4_address: 10.5.0.5
     environment:
       - DGET_LOG_LEVEL=info
+    command: ./receiver.sh
+
+
+  peer_receiver_4:
+    image: dget
+    networks:
+      testing:
+        ipv4_address: 10.5.0.6
+    environment:
+      - DGET_LOG_LEVEL=info
+    command: ./receiver.sh
+
+
+  peer_receiver_5:
+    image: dget
+    networks:
+      testing:
+        ipv4_address: 10.5.0.7
+    environment:
+      - DGET_LOG_LEVEL=info
+    command: ./receiver.sh
+
+
+  peer_receiver_6:
+    image: dget
+    networks:
+      testing:
+        ipv4_address: 10.5.0.8
+    environment:
+      - DGET_LOG_LEVEL=info
+    command: ./receiver.sh
+
+
+  peer_receiver_7:
+    image: dget
+    networks:
+      testing:
+        ipv4_address: 10.5.0.9
+    environment:
+      - DGET_LOG_LEVEL=info
+    command: ./receiver.sh
+
+
+  peer_receiver_8:
+    image: dget
+    networks:
+      testing:
+        ipv4_address: 10.5.0.10
+    environment:
+      - DGET_LOG_LEVEL=info
+    command: ./receiver.sh
+
+
+  peer_receiver_9:
+    image: dget
+    networks:
+      testing:
+        ipv4_address: 10.5.0.11
+    environment:
+      - DGET_LOG_LEVEL=info
+    command: ./receiver.sh
+
+
+  peer_receiver_10:
+    image: dget
+    networks:
+      testing:
+        ipv4_address: 10.5.0.12
+    environment:
+      - DGET_LOG_LEVEL=info
     command: bash -c "
       ./receiver.sh \
       -f 10.5.0.2 \
       -t 10.5.0.3 \
       -t 10.5.0.4 \
       -t 10.5.0.5 \
+      -t 10.5.0.6 \
+      -t 10.5.0.7 \
+      -t 10.5.0.8 \
+      -t 10.5.0.9 \
+      -t 10.5.0.10 \
+      -t 10.5.0.11 \
+      -t 10.5.0.12 \
       -c 32256 \
       -i 46dd7291162d8cc0875870fb3b9c310a41ea0d30d34d49578c4ccae8c9d0f03c
       "

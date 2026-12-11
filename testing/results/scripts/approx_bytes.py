@@ -1,11 +1,11 @@
 # this script approximates the total number of bytes transferred per receiver
 # and the amount of overhead bytes transferred per receiver for a dftp/dget transmission
 
-B_chunk = 64512
+B_chunk = 16128
 
 B_file = 35065662
 
-N_senders = 2
+N_senders = 1
 N_receivers = 1
 N_chunks = B_file // B_chunk
 

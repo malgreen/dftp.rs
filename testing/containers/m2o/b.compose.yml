@@ -27,11 +27,81 @@ services:
       - DGET_LOG_LEVEL=info
     command: ./sender.sh
 
-  peer_receiver:
+  peer_sender_4:
     image: dget
     networks:
       testing:
         ipv4_address: 10.5.0.5
+    environment:
+      - DGET_LOG_LEVEL=info
+    command: ./sender.sh
+
+
+  peer_sender_5:
+    image: dget
+    networks:
+      testing:
+        ipv4_address: 10.5.0.6
+    environment:
+      - DGET_LOG_LEVEL=info
+    command: ./sender.sh
+
+
+  peer_sender_6:
+    image: dget
+    networks:
+      testing:
+        ipv4_address: 10.5.0.7
+    environment:
+      - DGET_LOG_LEVEL=info
+    command: ./sender.sh
+
+
+  peer_sender_7:
+    image: dget
+    networks:
+      testing:
+        ipv4_address: 10.5.0.8
+    environment:
+      - DGET_LOG_LEVEL=info
+    command: ./sender.sh
+
+
+  peer_sender_8:
+    image: dget
+    networks:
+      testing:
+        ipv4_address: 10.5.0.9
+    environment:
+      - DGET_LOG_LEVEL=info
+    command: ./sender.sh
+
+
+  peer_sender_9:
+    image: dget
+    networks:
+      testing:
+        ipv4_address: 10.5.0.10
+    environment:
+      - DGET_LOG_LEVEL=info
+    command: ./sender.sh
+
+
+  peer_sender_10:
+    image: dget
+    networks:
+      testing:
+        ipv4_address: 10.5.0.11
+    environment:
+      - DGET_LOG_LEVEL=info
+    command: ./sender.sh
+
+
+  peer_receiver:
+    image: dget
+    networks:
+      testing:
+        ipv4_address: 10.5.0.99
     environment:
       - DGET_LOG_LEVEL=info
     command: bash -c "
@@ -39,8 +109,15 @@ services:
       -f 10.5.0.2 \
       -f 10.5.0.3 \
       -f 10.5.0.4 \
-      -t 10.5.0.5 \
-      -c 32256 \
+      -f 10.5.0.5 \
+      -f 10.5.0.6 \
+      -f 10.5.0.7 \
+      -f 10.5.0.8 \
+      -f 10.5.0.9 \
+      -f 10.5.0.10 \
+      -f 10.5.0.11 \
+      -t 10.5.0.99 \
+      -c 16128 \
       -i 46dd7291162d8cc0875870fb3b9c310a41ea0d30d34d49578c4ccae8c9d0f03c
       "
 
