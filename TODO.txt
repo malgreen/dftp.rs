@@ -1,5 +1,8 @@
+(A) implement to_file_unlocked for Transfer. use lock file before computing what state to update, and only unlock after the file has been re-written. this should solve most race condition bugs.
 (A) bug: race condition when acting as both initiator and sender (send_file_sender_requests_if_necessary .to_file overwrites recv_file_sender_request .to_file)
 (A) bug: if the chunk amount is very high, sometimes chunks will not be transferred? most likely (but possibly not) due to a race condition between RxThread and TxThread...
+(A) bug: sometimes receivers try to finalize multiple times, causing I/O errors and not writing .done = true (the file is still downloaded)
+(A) bug: race donition when receiving a chunk and also finishing up sending chunks. should be solved by restoring the tx_thread chunk dir event logic
 (B) duplicate logic for checking for Transfer.outgoing_chunk_indices
 (B) IPv6 addresses are currently unsupported (due to problems binding)
 (E) use size_of_val() instead of size_of::<type>()?

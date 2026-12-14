@@ -1,0 +1,50 @@
+name: "dget-o2m-c"
+services:
+  peer_sender:
+    image: dget
+    networks:
+      testing:
+        ipv4_address: 10.5.0.2
+    cap_add:
+      - NET_ADMIN
+    environment:
+      - DGET_LOG_LEVEL=info
+      - PACKET_LOSS=4.0
+    command: ./sender.sh
+
+  peer_receiver_1:
+    image: dget
+    networks:
+      testing:
+        ipv4_address: 10.5.0.3
+    cap_add:
+      - NET_ADMIN
+    environment:
+      - DGET_LOG_LEVEL=info
+    command: ./receiver.sh
+
+  peer_receiver_2:
+    image: dget
+    networks:
+      testing:
+        ipv4_address: 10.5.0.4
+    cap_add:
+      - NET_ADMIN
+    environment:
+      - DGET_LOG_LEVEL=info
+    command: bash -c "
+      ./receiver.sh \
+      -f 10.5.0.2 \
+      -t 10.5.0.3 \
+      -t 10.5.0.4 \
+      -c 64512 \
+      -i 46dd7291162d8cc0875870fb3b9c310a41ea0d30d34d49578c4ccae8c9d0f03c
+      "
+
+networks:
+  testing:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 10.5.0.0/16
+          gateway: 10.5.0.1

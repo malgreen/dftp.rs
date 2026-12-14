@@ -15,6 +15,9 @@ o2m-a: clean
 o2m-b: clean
     docker compose -f o2m/b.compose.yml up
 
+o2m-c: clean
+    docker compose -f o2m/c.compose.yml up
+
 # m2o
 m2o-a: clean
     docker compose -f m2o/a.compose.yml up
@@ -25,7 +28,10 @@ m2o-b: clean
 clean:
     docker compose -f o2o/a.compose.yml down
     docker compose -f o2o/b.compose.yml down
+
     docker compose -f o2m/a.compose.yml down
     docker compose -f o2m/b.compose.yml down
+    docker compose -f o2m/c.compose.yml down
+
     docker compose -f m2o/a.compose.yml down
     docker compose -f m2o/b.compose.yml down
