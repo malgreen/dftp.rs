@@ -14,7 +14,7 @@ pub mod register;
 pub mod transfer;
 
 pub const UDP_RECV_PORT: u16 = 59060;
-pub const UDP_TIMEOUT: Duration = Duration::from_secs(5);
+pub const UDP_TIMEOUT: Duration = Duration::from_secs(1);
 pub const FS_DEBOUNCE_DURATION: Duration = Duration::from_secs(1);
 
 pub fn send_packet_wait_for_ack(packet: &Packet, to_ip_address: &IpAddr) -> Result<(), DgetError> {
