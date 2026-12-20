@@ -1,0 +1,11 @@
+# configuration file for the `cargo-about` utility
+accepted = [
+    "Apache-2.0",
+    "MIT",
+    "ISC",
+    "CC0-1.0",
+    "MPL-2.0",
+    "Unicode-3.0",
+    "BSL-1.0",
+    "GPL-2.0"
+]
