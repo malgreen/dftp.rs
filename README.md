@@ -6,7 +6,7 @@ This repository contains multiple different things:
 
 1. The reference implementation of DFTP, implemented as a Rust library (in [dftp](./dftp/)).
 
-1. a CLI application, `dget`, for interacting with DFTP, through the library, written in Rust (in [dget](./dget/))
+1. a CLI application, `dget`, that implements DFTP on top of UDP, using the library, for P2P file transfers, written in Rust (in [dget](./dget/)).
 
 1. Testing scenarios using OCI containers (in [testing/containers](./testing/containers))
 
