@@ -3,3 +3,5 @@
 *.sh text eol=lf
 
 *.mp4 binary
+
+*THIRDPARTY_LICENSES.html linguist-vendored

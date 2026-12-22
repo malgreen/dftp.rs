@@ -6,7 +6,7 @@ This repository contains multiple different things:
 
 1. The reference implementation of DFTP, implemented as a Rust library (in [dftp](./dftp/)).
 
-1. `dget` - a CLI application for interacting with DFTP, through the library, written in Rust (in [dget](./dget/))
+1. a CLI application, `dget`, for interacting with DFTP, through the library, written in Rust (in [dget](./dget/))
 
 1. Testing scenarios using OCI containers (in [testing/containers](./testing/containers))
 
@@ -42,7 +42,7 @@ It is set up as a Cargo workspace (see [Cargo.toml](./Cargo.toml)), with two cra
 
 In order to performs test scenarios using containers:
 
-1. Enter the [testing/containers](./testing/containers) directory.
+1. Enter the [testing/containers/](./testing/containers/) directory.
 
 1. Build the container image with `just docker-build` (assuming Docker is the container engine).
 
@@ -52,9 +52,13 @@ In order to performs test scenarios using containers:
     docker compose -f o2o/a.compose.yml up
     ```
 
-1. f
+### Results
+
+Results from experiments (and approximations) are present in the `.csv` files in the [testing/results/data/](./testing/results/data/) directory, with corresponding graphs in the [testing/results/graphs/](./testing/results/graphs/) directory.
+
+The Python scripts in [testing/results/scripts/](./testing/results/scripts/) can be used to create graphs, calculate averages, and calculate approximations of bytes transferred.
 
 
 ### Copyright notes
 
-The `nasa_artemis_2_liftoff.mp` video in the `testing/` directory is used for educational purposes.
+The `nasa_artemis_2_liftoff.mp4` video in the `testing/` directory is used for educational purposes.
