@@ -28,3 +28,6 @@ rustc-ice-*.txt
 
 # Gram editor
 .gram/
+
+# macOS
+.DS_Store

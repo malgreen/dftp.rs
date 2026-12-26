@@ -16,30 +16,27 @@ for file_name in csv_files:
     if not file_name.endswith("-bytes.csv"):
         continue
     x_label: str = "unassigned"
-    y_label: str = "Transferred (bytes)"
-    x_values: list[str] = []
+    y_label: str = "unassigned"
+    x_values: list[int] = []
+    y_values: list[int] = []
 
-    total_values: list[int] = []
-    overhead_values: list[int] = []
 
     with open(data_path + os.sep + file_name) as csv_file:
         first = True
         for line in csv.reader(csv_file):
             if first == True:
                 x_label = line[0]
+                y_label = line[1]
                 first = False
             else:
-                x_values.append(line[0])
-                total_values.append(int(line[1]))
-                overhead_values.append(int(line[2]))
+                x_values.append(int(line[0]))
+                y_values.append(int(line[1]))
 
     fig = plt.figure(figsize=(10, 5))
     axes = fig.add_axes((0.1, 0.1, 0.75, 0.75))
     axes.set_xlabel(x_label)
     axes.set_ylabel(y_label)
-    axes.plot(x_values, total_values, color="black")
-    axes.plot(x_values, overhead_values, color="black", linestyle="dotted")
-    axes.legend(labels=("Total", "Overhead"))
+    axes.plot(x_values, y_values, color="black")
     fig.savefig(
         graphs_path + os.sep + file_name.removesuffix(".csv") + ".svg",
         bbox_inches="tight",

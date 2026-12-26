@@ -40,6 +40,4 @@ B_T = (
     + N_receivers * (N_chunks * B_ChunkTransferResponse)
 )
 
-
-print("total per receiver: " + str(B_T // N_receivers) + " bytes")
-print("overhead per receiver: " + str((B_T // N_receivers) - B_file) + " bytes")
+print("overhead(bytes): " + str(B_T - (N_receivers * B_file)))

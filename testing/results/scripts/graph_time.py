@@ -28,7 +28,7 @@ for file_name in csv_files:
                 y_label = line[1]
                 first = False
             else:
-                x_values.append(line[0])
+                x_values.append(float(line[0]))
                 y_values.append(int(line[1]))
 
     fig = plt.figure(figsize=(10, 5))
